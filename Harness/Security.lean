@@ -117,4 +117,12 @@ theorem DynamicRun.low_untouched (a : AsyncSystem S C Cmd Cap)
         exact hi
       rw [ih hi', hstep_i]
 
+
+theorem DynamicRun.low_label (a : AsyncSystem S C Cmd Cap)
+    (label : S → Label) {s s' : AState S} {sched : List Nat} {i : Nat}
+    (h : DynamicRun a label s sched s')
+    (hi : label (s i) = .low) : label (s' i) = .low := by
+  rw [DynamicRun.low_untouched a label h hi]
+  exact hi
+
 end Harness.Security
