@@ -36,6 +36,22 @@ theorem apply_idempotent (s : TxState) (e : LogEntry) :
   · simp [h]
   · simp [h, List.mem_cons]
 
+
+theorem mem_applied_apply (s : TxState) (e : LogEntry) :
+    e.id ∈ (s.apply e).applied := by
+  unfold TxState.apply
+  by_cases h : e.id ∈ s.applied
+  · simp [h]
+  · simp [h]
+
+theorem apply_dup_id (s : TxState) (e1 e2 : LogEntry)
+    (h : e1.id = e2.id) :
+    (s.apply e1).apply e2 = s.apply e1 := by
+  have hmem : e2.id ∈ (s.apply e1).applied := by
+    simpa [h] using mem_applied_apply s e1
+  unfold TxState.apply at hmem ⊢
+  rw [ite_eq_left hmem]
+
 inductive IsoLevel where
   | readUncommitted
   | readCommitted

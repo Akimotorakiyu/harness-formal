@@ -24,7 +24,7 @@
 | `Harness/Composition.lean` | lockstep product、halting 对齐的 syncProduct | `productStep_guard`、`product_halt`（任一侧 halt 即停）、`syncProductStep_post_halt_eq`、`syncProduct_tick_fst/snd`、`syncProduct_trace_fst/snd` |
 | `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference`、`dynamic_low_untouched` |
 | `Harness/Cancel.lean` | 取消/错误状态机 | `cancel_linearizes`、`running_request_ack_cancelled`、`running_fail_failed`、`cancelled_run_cons`、`failed_run_cons`、`cancelled_terminal`、`failed_terminal` |
-| `Harness/Transaction.lean` | 日志幂等、隔离、恢复 | `apply_idempotent`、`recover_only_committed`、`recover_idempotent`、`recover_append`、`recover_sublist` |
+| `Harness/Transaction.lean` | 日志幂等、隔离、恢复 | `apply_idempotent`、`mem_applied_apply`、`apply_dup_id`、`recover_only_committed`、`recover_idempotent`、`recover_append`、`recover_sublist` |
 | `Harness/Linearizability.lean` | 历史、顺序链、线性化 | `linearizable_nil`、`linearizable_singleton`、`chain_to_linearizable`、`Chain.append`、`linearizable_perm`、`linearizable_append` |
 | `Harness/Scheduler.lean` | 调度器/交错 API | `fair_liveness`、`round_robin_fair`、`round_robin_liveness`、`scheduler_bisim_runN` |
 | `Harness/Implementation.lean` | run/trace/action-log refinement | `TraceRefines`、`TraceRefinesFrom`、`traceRefinesFrom_refl`、`traceRefinesFrom_trans_eq`、`RelComp`、`traceRefinesFrom_trans`、`bisim_traceRefinesFrom`、`bisim_traceRefinesFrom_both`、`ActionRefines`、`actionLog_eq_of_trace_eq`、`traceRefines_trans`、`actionRefines_trans` |
