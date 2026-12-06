@@ -177,18 +177,44 @@ def replay (l) := l.events.foldl l.apply l.initial
 
 这是事件溯源的最小代数；快照/压缩/恢复仍需在其上继续定义。
 
-## 9. 当前边界
+
+## 9. 异步交错
+
+`Harness/Async.lean` 把 `System` 扩展成多组件：
+
+```lean
+structure AsyncSystem (S C Cmd Cap) where
+  comp : Nat → Option (System S C Cmd Cap)
+```
+
+状态是 `Nat → S`；调度器选一个组件走一步，其他组件不动。
+
+```lean
+def AsyncSystem.step (a) (s) (i) : Option (AState S)
+```
+
+已证：
+
+- `step_other`：推进 `i` 不改变 `j ≠ i` 的状态；
+- `run_untouched`：调度从未出现 `i`，则 `i` 的状态完全不变（非干扰）；
+- `InfinitelyOften`：公平调度定义；
+- `fair_schedule_reaches`：若 `i` 持续 enabled 且调度无限频繁地选中 `i`，则某一步确实执行 `i`。
+
+这是异步交错的最小语义；真实线程、取消竞态、概率调度仍不在模型内。
+
+## 10. 当前边界
 
 - Trace 只记录命令，不记录完整事件/时间；
-- Bisimulation 的定义已给出，但完整 trace 保持与传递性尚未补；
-- `Eventually` 没有公平性假设，因此不能证明“最终一定发生”；
-- 没有概率、实时、并发交错；
+- Bisimulation 已补 trace 保持与传递性，但异步组合下的 bisimulation 保持未证；
+- `Eventually` 只有基本骨架；强/弱公平下的完整 liveness 未证；
+- 有异步交错模型，但没有真实线程、取消竞态、概率调度；
+- 有 `run_untouched` 非干扰，但没有完整 security noninterference；
 - 没有实现级 refinement（Rust/TS 到 Lean）。
 
-## 8. 下一步
+## 11. 下一步
 
 1. 异步组合下的 bisimulation 保持；
 2. `Fair` + `LeadsTo` 的强/弱公平版本；
-3. serial / supervise / async interleaving；
-4. capability lattice 与 noninterference；
+3. serial / supervise / cancellation / race；
+4. 完整 noninterference 与 capability sandbox；
 5. 压缩与崩溃恢复的 replay refinement。

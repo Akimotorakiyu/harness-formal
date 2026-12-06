@@ -1,0 +1,114 @@
+import Harness.Calculus
+
+/-!
+# 异步交错语义：组件、调度、非干扰、公平性
+
+`System` 是单组件一步。真实 harness 通常是多个组件并发推进。
+本文件补：
+
+- `AsyncSystem`：按 id 查找的组件集合；
+- `AsyncSystem.step`：调度器选一个组件走一步；
+- `run`：给定调度序列执行；
+- `run_untouched`：调度没碰到的组件状态不变（非干扰）；
+- `InfinitelyOften` / `fair_schedule_reaches`：公平调度会碰到持续 enabled 的组件。
+
+不包含：真实线程、取消竞态、概率调度器。
+-/
+
+namespace Harness.Async
+
+open Harness.Unified
+
+structure AsyncSystem (S C Cmd Cap : Type) where
+  comp : Nat → Option (System S C Cmd Cap)
+
+abbrev AState (S : Type) := Nat → S
+
+/-- 组件 `i` 当前可走一步。 -/
+def AsyncSystem.enabled (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) : Prop :=
+  ∃ m, a.comp i = some m ∧ (m.tick (s i)).isSome
+
+/-- 调度器选 `i`，只推进 `i`，其他组件状态不动。 -/
+def AsyncSystem.step (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
+    Option (AState S) :=
+  match a.comp i with
+  | none => none
+  | some m =>
+      match m.tick (s i) with
+      | none => none
+      | some (s', _) => some (fun j => if j = i then s' else s j)
+
+theorem AsyncSystem.step_other (a : AsyncSystem S C Cmd Cap)
+    (s s' : AState S) (i j : Nat) (hij : j ≠ i)
+    (h : a.step s i = some s') : s' j = s j := by
+  unfold AsyncSystem.step at h
+  cases hc : a.comp i with
+  | none => simp [hc] at h
+  | some m =>
+      cases ht : m.tick (s i) with
+      | none => simp [hc, ht] at h
+      | some p =>
+          obtain ⟨s'', c⟩ := p
+          simp [hc, ht] at h
+          subst h
+          simp [hij]
+
+/-- 按调度序列执行。 -/
+def AsyncSystem.run (a : AsyncSystem S C Cmd Cap) :
+    List Nat → AState S → AState S
+  | [], s => s
+  | i :: rest, s =>
+      match a.step s i with
+      | none => s
+      | some s' => a.run rest s'
+
+/-- 调度从未碰 `i`，则 `i` 的状态保持不变。 -/
+theorem AsyncSystem.run_untouched (a : AsyncSystem S C Cmd Cap)
+    (sched : List Nat) (i : Nat) (hi : i ∉ sched) (s : AState S) :
+    a.run sched s i = s i := by
+  induction sched generalizing s with
+  | nil => rfl
+  | cons j js ih =>
+      have hji : j ≠ i := by
+        intro heq
+        subst heq
+        exact hi (by simp)
+      have hi_tail : i ∉ js := by
+        intro hmem
+        exact hi (by simp [hmem])
+      cases hs : a.step s j with
+      | none =>
+          simp [AsyncSystem.run, hs]
+      | some s' =>
+          simp [AsyncSystem.run, hs]
+          rw [ih hi_tail s']
+          exact AsyncSystem.step_other a s s' j i hji.symm hs
+
+/-- 无限频繁调度：`i` 在任意后缀中至少出现一次。 -/
+def InfinitelyOften (sched : Nat → Nat) (i : Nat) : Prop :=
+  ∀ n, ∃ k, sched (n + k) = i
+
+/-- 按无限调度执行 `n` 步。 -/
+def AsyncSystem.runN (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat) :
+    Nat → AState S → AState S
+  | 0, s => s
+  | n + 1, s =>
+      match a.step s (sched n) with
+      | none => s
+      | some s' => a.runN sched n s'
+
+/-- 公平调度会碰到持续 enabled 的组件，并在该步成功执行。 -/
+theorem fair_schedule_reaches (a : AsyncSystem S C Cmd Cap)
+    (sched : Nat → Nat) (i : Nat) (s : AState S)
+    (hfair : InfinitelyOften sched i)
+    (henabled : ∀ n, a.enabled (a.runN sched n s) i) :
+    ∃ n, sched n = i ∧ (a.step (a.runN sched n s) i).isSome := by
+  obtain ⟨k, hk⟩ := hfair 0
+  obtain ⟨m, hm, ht⟩ := henabled k
+  cases htick : m.tick ((a.runN sched k s) i) with
+  | none => simp [htick] at ht
+  | some p =>
+      refine ⟨k, by simpa using hk, ?_⟩
+      simp [AsyncSystem.step, hm, htick]
+
+end Harness.Async

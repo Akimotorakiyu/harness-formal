@@ -43,6 +43,7 @@ Harness/
   Workflow.lean           # 任务/业务状态机：分叉合并、并发组、重试、裁决
   Calculus.lean           # trace/refinement/invariant/liveness 语义
   Composition.lean        # lockstep product 组合
+  Async.lean              # 异步交错、非干扰、公平调度
   Persistence.lean        # 事件日志与 replay
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean

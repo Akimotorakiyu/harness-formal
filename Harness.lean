@@ -6,6 +6,7 @@ import Harness.Plugin
 import Harness.Workflow
 import Harness.Calculus
 import Harness.Composition
+import Harness.Async
 import Harness.Persistence
 import Harness.Concurrency
 import Harness.Implementation
