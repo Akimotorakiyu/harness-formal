@@ -58,4 +58,11 @@ theorem linearizable_append {h1 h2 : List (Op S)} {s0 s1 s2 : S}
   obtain ⟨o2, hp2, hc2⟩ := l2
   exact ⟨o1 ++ o2, hp1.append hp2, Chain.append hc1 hc2⟩
 
+
+theorem linearizable_perm {h1 h2 : List (Op S)} {s0 s1 : S}
+    (hp : h1.Perm h2) (l : linearizable h1 s0 s1) :
+    linearizable h2 s0 s1 := by
+  obtain ⟨order, hperm, hchain⟩ := l
+  exact ⟨order, hperm.trans hp, hchain⟩
+
 end Harness.Linearizability
