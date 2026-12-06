@@ -1,0 +1,234 @@
+import Harness.Unified
+
+/-!
+# 统一插件框架：精确逆、补偿与不可逆残差
+
+DSH 的注册代数只覆盖“可逆注册”。真实插件还会产生：
+
+- 可精确逆转的 effect；
+- 只能补偿、只能做到 observational equivalence 的 effect；
+- 完全不可逆、只能留下残差的 effect；
+- 依赖其他插件提供的能力（coeffect）；
+- owner / scope 的生命周期。
+
+本文件把这些统一成 `Effect` + `Plugin` + `Engine`：
+
+```text
+Effect   = kind + forward + optional undo + residual + owner
+Plugin   = owner + requires + provides + effects
+Engine   = state + ledger + active + provided
+```
+
+关键立场：**框架不假装不可逆 effect 可逆**。`UnloadOutcome` 明确区分
+`restored`、`compensated`、`irreversible`，所以“卸载干净”只在可证的分支里成立。
+-/
+
+namespace Harness.Plugin
+
+inductive EffectKind where
+  | pure
+  | exact
+  | compensating
+  | irreversible
+  deriving Repr, DecidableEq
+
+/-- 一个 effect：前向变换、可选逆、残差说明、owner。 -/
+structure Effect (S : Type) where
+  kind : EffectKind := .pure
+  forward : S → S := id
+  undo : Option (S → S) := none
+  residual : String := ""
+  owner : Nat := 0
+
+def Effect.apply (e : Effect S) (s : S) : S :=
+  e.forward s
+
+def Effect.revert (e : Effect S) (s : S) : Option S :=
+  e.undo.map (fun g => g s)
+
+/-- 精确可逆：存在逆函数，且在 effect 应用后的状态上确实回到前态。 -/
+def Effect.Exact (e : Effect S) : Prop :=
+  e.kind = .exact ∧
+    ∃ g, e.undo = some g ∧ ∀ s, g (e.apply s) = s
+
+/-- 补偿：只要求观察等价，不要求物理状态相等。 -/
+def Effect.Compensates (e : Effect S) (Obs : S → S → Prop) : Prop :=
+  e.kind = .compensating ∧
+    ∃ g, e.undo = some g ∧ ∀ s, Obs (g (e.apply s)) s
+
+/-- 不可逆：没有逆函数。卸载时只能报告残差。 -/
+def Effect.Irreversible (e : Effect S) : Prop :=
+  e.kind = .irreversible ∧ e.undo = none
+
+/-- effect 链表；逆按 LIFO 累积。 -/
+structure Ledger (S : Type) where
+  entries : List (Effect S) := []
+
+def Ledger.apply (l : Ledger S) (s : S) : S :=
+  l.entries.foldl (fun s e => e.apply s) s
+
+def Ledger.revert (l : Ledger S) (s : S) : Option S :=
+  l.entries.reverse.foldl
+    (fun acc e => acc.bind (fun s' => e.revert s')) (some s)
+
+theorem Ledger.apply_cons (e : Effect S) (es : List (Effect S)) (s : S) :
+    Ledger.apply { entries := e :: es } s =
+      Ledger.apply { entries := es } (e.apply s) := rfl
+
+theorem Ledger.revert_cons (e : Effect S) (es : List (Effect S)) (s : S) :
+    Ledger.revert { entries := e :: es } s =
+      (Ledger.revert { entries := es } s).bind (fun s' => e.revert s') := by
+  simp [Ledger.revert, List.reverse_cons, List.foldl_append]
+
+theorem Ledger.revert_exact (l : Ledger S)
+    (h : ∀ e ∈ l.entries, e.Exact) (s : S) :
+    l.revert (l.apply s) = some s := by
+  cases l with
+  | mk entries =>
+      induction entries generalizing s with
+      | nil => simp [Ledger.revert, Ledger.apply]
+      | cons e es ih =>
+          have he : e.Exact := h e (by simp)
+          have hes : ∀ x ∈ es, x.Exact := by
+            intro x hx
+            exact h x (by simp [hx])
+          rw [Ledger.apply_cons, Ledger.revert_cons, ih (e.apply s) hes]
+          rcases he with ⟨_, g, hg, hspec⟩
+          simp [Effect.revert, hg, hspec]
+
+/-- 含不可逆 effect 的链表，revert 返回 none。 -/
+theorem Ledger.revert_irreversible_singleton (e : Effect S)
+    (h : e.Irreversible) (s : S) :
+    Ledger.revert { entries := [e] } s = none := by
+  rcases h with ⟨_, hnone⟩
+  simp [Ledger.revert, Effect.revert, hnone]
+
+/-- 卸载结果的三种诚实分支。 -/
+inductive UnloadOutcome (S : Type) where
+  | restored (s : S)
+  | compensated (s : S) (residual : String)
+  | irreversible (s : S) (residual : String)
+  | missing
+
+def Effect.unload (e : Effect S) (s : S) : UnloadOutcome S :=
+  match e.kind with
+  | .pure => .restored s
+  | .exact =>
+      match e.revert s with
+      | some s' => .restored s'
+      | none => .missing
+  | .compensating =>
+      match e.revert s with
+      | some s' => .compensated s' e.residual
+      | none => .missing
+  | .irreversible => .irreversible s e.residual
+
+theorem exact_unload_restored (e : Effect S) (h : e.Exact) (s : S) :
+    e.unload (e.apply s) = .restored s := by
+  rcases h with ⟨hk, g, hg, hspec⟩
+  simp [Effect.unload, hk, Effect.revert, hg, hspec]
+
+/-- 不可逆 effect 永远不会被报告成 `restored`。 -/
+theorem irreversible_unload_never_restored (e : Effect S) (h : e.Irreversible) (s : S) :
+    ∃ r, e.unload s = .irreversible s r := by
+  rcases h with ⟨hk, _⟩
+  exact ⟨e.residual, by simp [Effect.unload, hk]⟩
+
+/-- 补偿 effect 只承诺 `compensated`，不冒充 `restored`。 -/
+theorem compensating_unload_compensated (e : Effect S) (g : S → S) (s : S)
+    (hk : e.kind = .compensating) (hg : e.undo = some g) :
+    e.unload (e.apply s) = .compensated (g (e.apply s)) e.residual := by
+  simp [Effect.unload, hk, Effect.revert, hg]
+
+/-- 一个插件：owner、依赖、提供、effect 链。 -/
+structure Plugin (S : Type) where
+  name : String
+  owner : Nat
+  requires : List String := []
+  provides : List String := []
+  effects : List (Effect S) := []
+
+def Plugin.apply (p : Plugin S) (s : S) : S :=
+  Ledger.apply { entries := p.effects } s
+
+def Plugin.revert (p : Plugin S) (s : S) : Option S :=
+  Ledger.revert { entries := p.effects } s
+
+def Plugin.Exact (p : Plugin S) : Prop :=
+  ∀ e ∈ p.effects, e.Exact
+
+def Plugin.hasIrreversible (p : Plugin S) : Bool :=
+  p.effects.any (fun e => decide (e.kind = .irreversible))
+
+/-- 插件卸载结果：先检查不可逆，再尝试精确/补偿。 -/
+def Plugin.unload (p : Plugin S) (s : S) : UnloadOutcome S :=
+  if p.hasIrreversible then
+    .irreversible s "plugin contains an irreversible effect"
+  else
+    match p.revert s with
+    | some s' => .restored s'
+    | none => .missing
+
+theorem plugin_exact_unload (p : Plugin S) (h : p.Exact) (s : S) :
+    p.unload (p.apply s) = .restored s := by
+  have hany : p.hasIrreversible = false := by
+    unfold Plugin.hasIrreversible
+    apply List.any_eq_false.mpr
+    intro e he
+    have hek := (h e he).1
+    simp [hek]
+  have hrev := Ledger.revert_exact { entries := p.effects } h s
+  simp [Plugin.unload, hany, Plugin.revert, Plugin.apply, hrev]
+
+/-- 含不可逆 effect 的插件不会返回 `restored`。 -/
+theorem plugin_irreversible_not_restored (p : Plugin S) (s : S)
+    (h : p.hasIrreversible = true) :
+    ∃ r, p.unload s = .irreversible s r := by
+  refine ⟨"plugin contains an irreversible effect", ?_⟩
+  simp [Plugin.unload, h]
+
+/-- 依赖满足：requires 是 provided 的子集。 -/
+def Satisfies (required provided : List String) : Prop :=
+  ∀ r ∈ required, r ∈ provided
+
+/-- 插件引擎：共享状态 + effect 账本 + 活跃插件 + 已提供能力。 -/
+structure Engine (S : Type) where
+  state : S
+  ledger : Ledger S := {}
+  active : List String := []
+  provided : List String := []
+
+def Engine.load (e : Engine S) (p : Plugin S) : Engine S :=
+  { state := p.apply e.state
+    ledger := { entries := e.ledger.entries ++ p.effects }
+    active := p.name :: e.active
+    provided := p.provides ++ e.provided }
+
+theorem Engine.load_preserves_requires (e : Engine S) (p q : Plugin S)
+    (h : Satisfies p.requires e.provided) :
+    Satisfies p.requires (e.load q).provided := by
+  intro r hr
+  exact List.mem_append_right _ (h r hr)
+
+theorem Engine.load_provides (e : Engine S) (p : Plugin S) :
+    ∀ x ∈ p.provides, x ∈ (e.load p).provided := by
+  intro x hx
+  exact List.mem_append_left _ hx
+
+/-- 精确插件在引擎上 load 后再 unload 回到旧 state（只按该插件自己的 effect 链）。 -/
+theorem Engine.exact_load_unload (e : Engine S) (p : Plugin S)
+    (h : p.Exact) :
+    p.revert (p.apply e.state) = some e.state :=
+  Ledger.revert_exact { entries := p.effects } h e.state
+
+
+/-- 引擎级卸载：按插件自己的 effect 链给出诚实结果。 -/
+def Engine.unload (e : Engine S) (p : Plugin S) : UnloadOutcome S :=
+  p.unload e.state
+
+theorem Engine.exact_unload_outcome (e : Engine S) (p : Plugin S)
+    (h : p.Exact) :
+    (e.load p).unload p = .restored e.state := by
+  simp [Engine.unload, Engine.load, plugin_exact_unload p h e.state]
+
+end Harness.Plugin

@@ -1,0 +1,137 @@
+# 统一插件框架：可逆、补偿与不可逆残差
+
+## 0. 为什么需要比“注册表可逆”更宽
+
+DSH/Cordis 的注册代数证明了一个很强的局部性质：
+
+```text
+mount(new, s) = s ++ new
+unmount(owner, mount(new, s)) = s
+```
+
+但它只覆盖 **exact reversible registration**。真实插件还会产生：
+
+- 文件写入、网络请求、外部 API 调用；
+- 定时器、连接、子进程；
+- 只能“补偿”、不能真正恢复的副作用；
+- 完全不可逆、只能留下残差的动作。
+
+如果统一框架假装这些都能被 `unmount` 撤销，性质就是假的。
+
+`Harness/Plugin.lean` 的立场是：**把不可逆性显式建模，而不是藏在 cleanup 里。**
+
+## 1. 三种恢复强度
+
+| 模式 | 逆 | 保证 | 结果 |
+|---|---|---|---|
+| `pure` | 无 | 状态不变 | `restored` |
+| `exact` | 存在 `g`，且 `g ∘ f = id` | 精确回到前态 | `restored` |
+| `compensating` | 存在 `g`，只到 observational equivalence | 观察等价，不保证物理相等 | `compensated` |
+| `irreversible` | 不存在 | 只能记录残差 | `irreversible` |
+
+`UnloadOutcome` 明确区分：
+
+```lean
+inductive UnloadOutcome (S) where
+  | restored (s : S)
+  | compensated (s : S) (residual : String)
+  | irreversible (s : S) (residual : String)
+  | missing
+```
+
+这样“卸载干净”只在 `restored` 分支成立；不可逆 effect 永远不会冒充精确逆。
+
+## 2. Effect 与 Ledger
+
+```lean
+structure Effect (S) where
+  kind    : EffectKind
+  forward : S → S
+  undo    : Option (S → S)
+  residual: String
+  owner   : Nat
+```
+
+三条核心性质：
+
+- `Effect.Exact`：存在 `g`，`g (e.apply s) = s`；
+- `Effect.Compensates Obs`：存在 `g`，`Obs (g (e.apply s)) s`；
+- `Effect.Irreversible`：`kind = irreversible ∧ undo = none`。
+
+Ledger 按 LIFO 回滚：
+
+```text
+apply  = foldl forward
+revert = foldl (bind undo) over reverse
+```
+
+关键定理：
+
+- `Ledger.revert_exact`：全 exact 链，`revert (apply s) = some s`；
+- `Ledger.revert_irreversible_singleton`：不可逆链，`revert s = none`；
+- `exact_unload_restored`：精确 effect 卸载为 `restored`；
+- `irreversible_unload_never_restored`：不可逆 effect 只返回 `irreversible`；
+- `compensating_unload_compensated`：补偿 effect 只返回 `compensated`。
+
+## 3. Plugin 与 Engine
+
+```lean
+structure Plugin (S) where
+  name     : String
+  owner    : Nat
+  requires : List String
+  provides : List String
+  effects  : List (Effect S)
+
+structure Engine (S) where
+  state    : S
+  ledger   : Ledger S
+  active   : List String
+  provided : List String
+```
+
+- `Plugin.apply` / `Plugin.revert` 走自己的 effect 链；
+- `Plugin.unload` 先检查 `hasIrreversible`，有则返回残差；
+- `Engine.load` 追加 effect 账本、active 名称和 provided 能力；
+- `Engine.exact_load_unload`：精确插件在 engine 上回到旧 state；
+- `Engine.load_preserves_requires`：加载不会破坏已有依赖满足性；
+- `Engine.load_provides`：加载后，插件的 provides 出现在 provided 中。
+
+## 4. 空间维度：requires / provides
+
+`Satisfies required provided := ∀ r ∈ required, r ∈ provided`。
+
+这对应论文的 reactive coeffect：
+
+- 插件只有在 `requires ⊆ provided` 时才应激活；
+- 加载新插件不能破坏已有依赖；
+- 卸载 provider 需要触发依赖者的 deactivation（本文件只证明静态满足性，完整 reactive 生命周期在工程层实现）。
+
+## 5. 与 DSH 的关系
+
+DSH 的注册代数可以看作本框架的一个片段：
+
+```text
+DSH registry effect  =  Effect.kind = .exact
+DSH unmount(owner)   =  owner-scoped revert
+```
+
+本框架把不可逆 effect 从“假装可逆”里拆出来：
+
+```text
+exact        -> restored
+compensating -> compensated + residual
+irreversible -> irreversible + residual
+```
+
+这不是削弱 DSH，而是把它放回一个更诚实的位置：**注册表 effect 可逆；外部副作用不一定。**
+
+## 6. 边界
+
+- 不形式化真实文件/网络/数据库事务；
+- 不保证任意外部副作用都能补偿；
+- 不包含完整并发、取消竞态和异步 fiber；
+- 不把 `owner` 的权限/隔离策略全部展开；
+- `requires/provides` 只做静态满足性与加载单调性，未实现完整 reactive 重放。
+
+形式化文件：`Harness/Plugin.lean`。

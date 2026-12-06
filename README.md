@@ -39,6 +39,7 @@ Harness/
   Refinement.lean         # 事件级 finish、board→Task、fair→board 细化
   Concurrency.lean        # 取消、超时 fencing、并发 claim 互斥
   Implementation.lean     # 实现→抽象 refinement 接口
+  Plugin.lean             # 统一插件：精确逆、补偿、不可逆残差
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
     Pi.lean
@@ -65,6 +66,7 @@ docs/
   instances.md            # 实例映射与定理索引
   orchestration.md        # 编排设计与证明
   unified-evaluation.md   # 统一视角下的评价
+  plugin-framework.md     # 统一插件框架：可逆/补偿/不可逆
 ```
 
 ## 框架一页
@@ -84,7 +86,7 @@ $$
 s_{n+1} = \delta\bigl(s_n,\ \pi(\mathrm{get}(\mathrm{adopt}(s_n)))\bigr)
 $$
 
-七个可组合组件：
+七个执行组件 + 一个插件生命周期框架：
 
 | 组件 | 作用 | 关键定律 |
 |---|---|---|
@@ -95,6 +97,7 @@ $$
 | `RegistryAlgebra` | 可逆插件 | 挂载/卸载、clean、LIFO 还原 |
 | `GateAlgebra` | 执行门控 | deny 不执行、无 broker fail closed、modify 替换输入 |
 | `PlanAlgebra` | 模式单调 | plan 允许集合 ⊆ 原模式允许集合 |
+| `PluginAlgebra` | 精确逆 / 补偿 / 不可逆 | exact 回到前态、不可逆只留残差 |
 
 编排层另有八个组件：`Task`、`Dag`、`Gate`、`Queue`、`Grant`、`Budget`、`handoff`、
 `Journal`，见 [框架总纲 §3](docs/framework.md)；五个编排系统的证明见

@@ -74,11 +74,11 @@ def Machine.run (m) : Nat → S → S
 - `Machine.run_halted`：一步 halt 后，后续 fuel 不再改变状态。
 
 这个回路只描述「什么时候算完」。它不规定上下文归谁、历史是否可变、动作如何被批准——
-这些由下面七个执行组件分别承担；多 agent/多任务如何调度，见第 3 节的编排层。
+这些由下面七个执行组件分别承担；插件 effect 的统一恢复语义见 2.8；多 agent/多任务如何调度，见第 3 节的编排层。
 
 ---
 
-## 2. 七个执行组件
+## 2. 七个执行组件与插件框架
 
 ### 2.1 Lens：上下文所有权
 
@@ -205,6 +205,39 @@ structure PlanAlgebra (Mode Tool : Type) where
 
 ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任何原模式都允许 `t`。
 这保证「进入 plan 只收紧，不放松」。
+
+
+### 2.8 PluginAlgebra：精确逆、补偿与不可逆残差
+
+注册代数只覆盖 exact reversible effect。`Harness/Plugin.lean` 把插件 effect 分成四类：
+
+| 模式 | 逆 | 卸载结果 |
+|---|---|---|
+| `pure` | 无 | `restored` |
+| `exact` | 存在左逆 | `restored` |
+| `compensating` | 只到 observational equivalence | `compensated` |
+| `irreversible` | 不存在 | `irreversible` + residual |
+
+核心结构：
+
+```lean
+structure Effect (S) where
+  kind     : EffectKind
+  forward  : S → S
+  undo     : Option (S → S)
+  residual : String
+  owner    : Nat
+```
+
+- `Ledger.revert_exact`：全 exact 链精确回到起点；
+- `irreversible_unload_never_restored`：不可逆 effect 不冒充精确逆；
+- `Plugin.unload`：先检查不可逆，否则尝试 exact/compensating；
+- `Engine.load_preserves_requires`：加载不破坏已有 `requires ⊆ provided`；
+- `Engine.exact_unload_outcome`：精确插件的 engine 级卸载回到旧 state。
+
+这把 DSH 的注册代数放进一个更宽、但更诚实的框架：**可逆注册仍精确，
+不可逆副作用显式留下残差，空间依赖通过 `requires/provides` 表达。**
+细节见 [plugin-framework.md](plugin-framework.md)。
 
 ---
 

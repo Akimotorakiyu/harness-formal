@@ -2,6 +2,7 @@ import Harness.Framework
 import Harness.Orchestration
 import Harness.Unified
 import Harness.Linear
+import Harness.Plugin
 import Harness.Concurrency
 import Harness.Implementation
 import Harness.Refinement
