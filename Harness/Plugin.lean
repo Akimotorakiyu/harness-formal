@@ -545,6 +545,22 @@ theorem step_activate_enters_active (r r' : PluginRuntime S)
   · subst r'
     rfl
 
+
+theorem step_dispose_enters_disposed (r r' : PluginRuntime S)
+    (h : r.step .dispose = some r') : r'.status = .disposed := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h
+  · subst r'; rfl
+  · subst r'; rfl
+
+theorem stopRuntime_disposed (r r' : PluginRuntime S)
+    (h : stopRuntime r = some r') : r'.status = .disposed := by
+  unfold stopRuntime at h
+  cases hs : r.step .stop with
+  | none => simp [hs] at h
+  | some r1 =>
+      simp [hs] at h
+      exact step_dispose_enters_disposed r1 r' h
+
 theorem startRuntime_active (r r' : PluginRuntime S)
     (h : startRuntime r = some r') : r'.status = .active := by
   unfold startRuntime at h
@@ -559,6 +575,7 @@ theorem startRuntime_active (r r' : PluginRuntime S)
 def allActive : RuntimeTree S → Bool
   | leaf r => decide (r.status = .active)
   | node r l r2 => decide (r.status = .active) && l.allActive && r2.allActive
+
 
 theorem start_allActive : ∀ (t : RuntimeTree S) (t' : RuntimeTree S),
     t.start = some t' → t'.allActive = true := by
@@ -601,6 +618,36 @@ def allDisposed : RuntimeTree S → Bool
   | leaf r => decide (r.status = .disposed)
   | node r l r' =>
       decide (r.status = .disposed) && l.allDisposed && r'.allDisposed
+
+theorem stop_allDisposed : ∀ (t : RuntimeTree S) (t' : RuntimeTree S),
+    t.stop = some t' → t'.allDisposed = true := by
+  intro t
+  induction t with
+  | leaf r =>
+      intro t' h
+      unfold RuntimeTree.stop at h
+      cases hs : stopRuntime r with
+      | none => simp [hs] at h
+      | some r' =>
+          simp [hs] at h
+          subst h
+          simp [RuntimeTree.allDisposed, stopRuntime_disposed r r' hs]
+  | node r l r2 ihl ihr =>
+      intro t' h
+      unfold RuntimeTree.stop at h
+      cases hl : l.stop with
+      | none => simp [hl] at h
+      | some l' =>
+          cases hr : r2.stop with
+          | none => simp [hl, hr] at h
+          | some r'2 =>
+              cases hp : stopRuntime r with
+              | none => simp [hl, hr, hp] at h
+              | some r' =>
+                  simp [hl, hr, hp] at h
+                  subst h
+                  simp [RuntimeTree.allDisposed, stopRuntime_disposed r r' hp,
+                    ihl l' hl, ihr r'2 hr]
 
 /-- 父 dispose 前，左右子树必须都已 disposed。 -/
 def dispose : RuntimeTree S → Option (RuntimeTree S)

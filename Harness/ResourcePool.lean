@@ -195,6 +195,22 @@ theorem request_granted_wf (p p' : Pool) (a : AgentId)
     exact admit_wf p p0 a hwf hadmit
   · simp at h
 
+
+theorem request_queued_waiters (p p' : Pool) (a : AgentId)
+    (h : p.request a = .queued p') :
+    p'.waiters = p.waiters ∨ p'.waiters = p.waiters ++ [a] := by
+  unfold Pool.request at h
+  split at h
+  · simp at h
+  · rename_i p0 hadmit
+    simp at h
+    subst h
+    unfold Pool.enqueue
+    by_cases hmem : a ∈ p.holders ∨ a ∈ p.waiters
+    · left; simp [hmem]
+    · right; simp [hmem]
+
+
 theorem enqueue_wf (p : Pool) (a : AgentId) (hwf : p.wf) : (p.enqueue a).wf := by
   by_cases hmem : a ∈ p.holders ∨ a ∈ p.waiters
   · simpa [Pool.enqueue, hmem] using hwf
@@ -239,5 +255,26 @@ theorem service_progress (p p' : Pool) (a w : AgentId) (ws : List AgentId)
       simp [hrel] at h
       subst h
       exact release_service_progress p p0 a w ws hwf hcap hmem hrel hwait
+
+/-- 任取一个 holder 释放并服务队首。 -/
+def Pool.serviceAny (p : Pool) : Option Pool :=
+  match p.holders with
+  | [] => none
+  | a :: _ => p.service a
+
+theorem serviceAny_progress (p p' : Pool)
+    (hwf : p.wf) (hcap : 0 < p.capacity)
+    (hwait : ∃ w ws, p.waiters = w :: ws)
+    (h : p.serviceAny = some p') :
+    p'.waiters.length < p.waiters.length := by
+  obtain ⟨w, ws, hw⟩ := hwait
+  unfold Pool.serviceAny at h
+  cases hh : p.holders with
+  | nil => simp [hh] at h
+  | cons a as =>
+      simp [hh] at h
+      have hmem : a ∈ p.holders := by simp [hh]
+      exact service_progress p p' a w ws hwf hcap hmem h hw
+
 
 end Harness.ResourcePool

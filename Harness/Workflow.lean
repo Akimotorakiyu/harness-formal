@@ -262,6 +262,13 @@ theorem join_some_ready (g g' : TaskGraph) (f : ForkJoin)
   · assumption
   · simp at h
 
+
+theorem join_some_of_ready (g : TaskGraph) (f : ForkJoin)
+    (h : g.joinReady f) : ∃ g', g.join f = some g' := by
+  classical
+  unfold TaskGraph.join
+  simp [h]
+
 theorem join_none_not_ready (g : TaskGraph) (f : ForkJoin)
     (h : g.join f = none) : ¬ g.joinReady f := by
   unfold TaskGraph.join at h
