@@ -315,7 +315,7 @@ def System.run  (m) : Nat → S → S
   [第 3.1 节](#31-进展性终止与公平性)。
 - 单任务与多任务实例都用 `Task` 自身的 `epoch + token` 作为归属凭证；`Cap = Unit`
   只表示调度层不额外铸造凭证。
-- `Board.finish_eq_claim_complete` 证明 board 的 `finish` 不绕过 `Task.complete`；
+- `board_finish_eq_claim_complete` 证明 board 的 `finish` 不绕过 `Task.complete`；
   `Harness/Linear.lean` 的 `LinearCap` 把「不复制、不二次消费」形式化，
   `claim_blocks_other` 证明 claim 后其他 agent 不能再 claim。
 
@@ -519,7 +519,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | 公平调度 System | `Harness.Unified.fairSystem` |
 | 公平 run = schedule | `Harness.Unified.fair_run_schedule` |
 | 公平 run 终止 | `Harness.Unified.fair_run_terminates` |
-| finish = claim+complete | `Harness.Unified.Board.finish_eq_claim_complete` |
+| finish = claim+complete | `Harness.Unified.board_finish_eq_claim_complete` |
 | claim 后 complete | `Harness.Unified.claim_then_complete` |
 | 线性凭证 issue | `Harness.Linear.issue_twice_none` |
 | 线性凭证 consume | `Harness.Linear.consume_twice_none` |

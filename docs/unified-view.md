@@ -159,7 +159,7 @@ run(item, S) =
   `fair_run_schedule` 证明它的 fuel 运行等于 `Board.schedule`，
   `fair_run_terminates` 证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed。
 - **`finish` 合法性**：`claim_then_complete` 证明 claim 后 complete 成功；
-  `Board.finish_eq_claim_complete` 证明 `finish` 等价于合法的 claim + complete 两步，
+  `board_finish_eq_claim_complete` 证明 `finish` 等价于合法的 claim + complete 两步，
   不再绕过 `Task.complete` 的 epoch/token 校验。
 - **线性凭证**：`Harness/Linear.lean` 的 `LinearCap` 证明
   `issue_twice_none`、`consume_twice_none`、`issue_consume_roundtrip`；
