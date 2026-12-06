@@ -459,4 +459,24 @@ theorem drain_waiters_empty (p : Pool) (n : Nat)
               (serviceAny_holders_nonempty p p' hwf hcap ⟨w, ws, hw'⟩ hs)
               (by omega)
 
+
+theorem drain_wf (p : Pool) (n : Nat) (hwf : p.wf) : (p.drain n).wf := by
+  induction n generalizing p with
+  | zero => exact hwf
+  | succ n ih =>
+      unfold Pool.drain
+      cases hs : p.serviceAny with
+      | none => exact hwf
+      | some p' => exact ih p' (serviceAny_wf p p' hwf hs)
+
+theorem drain_capacity (p : Pool) (n : Nat) : (p.drain n).capacity = p.capacity := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+      unfold Pool.drain
+      cases hs : p.serviceAny with
+      | none => rfl
+      | some p' =>
+          rw [ih p', serviceAny_capacity p p' hs]
+
 end Harness.ResourcePool
