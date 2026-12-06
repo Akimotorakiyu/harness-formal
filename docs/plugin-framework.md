@@ -206,6 +206,45 @@ RuntimeTree.node r l r'
 
 这保证嵌套插件的卸载顺序是**子先父后**，而不是父先消失、子变孤儿。
 
+
+## 3.8 生命周期顺序与 reactive 激活
+
+`RuntimeTree` 现在还给出显式顺序：
+
+```lean
+def startOrder : RuntimeTree S → List String
+  | leaf r => [r.plugin.name]
+  | node r l r' => r.plugin.name :: (l.startOrder ++ r'.startOrder)
+
+def stopOrder : RuntimeTree S → List String
+  | leaf r => [r.plugin.name]
+  | node r l r' => l.stopOrder ++ r'.stopOrder ++ [r.plugin.name]
+```
+
+即：
+
+- 启动：父 → 左 → 右；
+- 停止：左 → 右 → 父。
+
+定理：
+
+- `startOrder_node`：父在启动序列最前；
+- `stopOrder_node`：父在停止序列最后。
+
+reactive 激活：
+
+```lean
+def satisfies (required provided : List String) : Bool
+
+def Engine.activate (e) (p) : Option (Engine S) :=
+  if satisfies p.requires e.provided then some (e.load p) else none
+```
+
+已证：
+
+- `satisfies_true_iff`：Bool 版本等价于 `Satisfies`；
+- `activate_some_requires`：激活成功 ⇒ 依赖满足。
+
 ## 4. 空间维度：requires / provides
 
 `Satisfies required provided := ∀ r ∈ required, r ∈ provided`。

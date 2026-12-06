@@ -384,6 +384,35 @@ theorem start_hook_block_short_circuits (h : LifecycleHooks E P) (e : E) (p : P)
 end Handler
 
 
+
+/-- 可判定的 requires ⊆ provided。 -/
+def satisfies (required provided : List String) : Bool :=
+  required.all (fun r => decide (r ∈ provided))
+
+theorem satisfies_true_iff (required provided : List String) :
+    satisfies required provided = true ↔ Satisfies required provided := by
+  unfold satisfies Satisfies
+  rw [List.all_eq_true]
+  constructor
+  · intro h r hr
+    simpa using h r hr
+  · intro h r hr
+    simp [h r hr]
+
+/-- 只有依赖满足时才激活；否则拒绝，不部分加载。 -/
+def Engine.activate (e : Engine S) (p : Plugin S) : Option (Engine S) :=
+  if satisfies p.requires e.provided then
+    some (e.load p)
+  else none
+
+theorem activate_some_requires (e : Engine S) (p : Plugin S) (e' : Engine S)
+    (h : e.activate p = some e') : Satisfies p.requires e.provided := by
+  unfold Engine.activate at h
+  split at h
+  · rename_i hs
+    exact (satisfies_true_iff p.requires e.provided).mp hs
+  · simp at h
+
 /-! ## 嵌套插件：树、展平与生命周期顺序 -/
 
 /-- 嵌套插件树。`node` 是“父 + 子树”，`fork` 是并列子树。 -/
@@ -503,6 +532,25 @@ theorem dispose_blocked_by_active_right (r : PluginRuntime S)
     (l r' : RuntimeTree S) (h : r'.allDisposed = false) :
     (RuntimeTree.node r l r').dispose = none := by
   simp [dispose, h]
+
+
+/-- 启动顺序：父 -> 左 -> 右。 -/
+def startOrder : RuntimeTree S → List String
+  | leaf r => [r.plugin.name]
+  | node r l r' => r.plugin.name :: (l.startOrder ++ r'.startOrder)
+
+/-- 停止顺序：左 -> 右 -> 父；是启动顺序的逆。 -/
+def stopOrder : RuntimeTree S → List String
+  | leaf r => [r.plugin.name]
+  | node r l r' => l.stopOrder ++ r'.stopOrder ++ [r.plugin.name]
+
+theorem startOrder_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
+    (RuntimeTree.node r l r').startOrder =
+      r.plugin.name :: (l.startOrder ++ r'.startOrder) := rfl
+
+theorem stopOrder_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
+    (RuntimeTree.node r l r').stopOrder =
+      l.stopOrder ++ r'.stopOrder ++ [r.plugin.name] := rfl
 
 end RuntimeTree
 

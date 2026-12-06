@@ -130,7 +130,52 @@ structure CapabilityOrder (Cap) where
 - scope 的包含；
 - capacity 槽位的从属关系。
 
-## 7. 当前边界
+
+## 7. 组合：lockstep product
+
+`Harness/Composition.lean` 先补一个最小组合算子：
+
+```lean
+def product (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+            (m₂ : System S₂ C₂ Cmd₂ Cap₂) :
+    System (S₁ × S₂) (C₁ × C₂) (Cmd₁ × Cmd₂) (Cap₁ × Cap₂)
+```
+
+规则：
+
+- 两侧都 `step` 成功，product 才成功；
+- 命令、能力、后继状态成对组合；
+- `halt` 取两侧 conjunction；
+- `step_guard` 由两侧 `step_guard` 合成。
+
+已证：
+
+- `productStep_guard`：product step 成功 ⇒ 两侧 guard 都成立；
+- `product_halt`：halt 是两侧 conjunction。
+
+这是同步组合；异步 interleaving 还需要 scheduler/公平性。
+
+## 8. 持久化：replay
+
+`Harness/Persistence.lean` 把状态机的事实来源压成：
+
+```lean
+structure EventLog (S E) where
+  initial : S
+  apply : S → E → S
+  events : List E
+
+def replay (l) := l.events.foldl l.apply l.initial
+```
+
+已证：
+
+- `replay_append`：追加事件后再 replay = 从当前 replay 继续 foldl；
+- `replay_cons`：单事件 cons 的展开。
+
+这是事件溯源的最小代数；快照/压缩/恢复仍需在其上继续定义。
+
+## 9. 当前边界
 
 - Trace 只记录命令，不记录完整事件/时间；
 - Bisimulation 的定义已给出，但完整 trace 保持与传递性尚未补；
@@ -140,8 +185,8 @@ structure CapabilityOrder (Cap) where
 
 ## 8. 下一步
 
-1. `Bisim.trans` / 组合下的 bisimulation 保持；
+1. `Bisim.trans` / 异步组合下的 bisimulation 保持；
 2. `Fair` + `LeadsTo` 的强/弱公平版本；
-3. serial / parallel / supervise 组合算子；
+3. serial / supervise / async interleaving；
 4. capability lattice 与 noninterference；
-5. 持久化日志的 replay refinement。
+5. 快照、压缩、崩溃恢复的 replay refinement。
