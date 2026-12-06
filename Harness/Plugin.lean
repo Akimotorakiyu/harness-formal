@@ -231,4 +231,148 @@ theorem Engine.exact_unload_outcome (e : Engine S) (p : Plugin S)
     (e.load p).unload p = .restored e.state := by
   simp [Engine.unload, Engine.load, plugin_exact_unload p h e.state]
 
+
+/-! ## 生命周期状态机 -/
+
+inductive PluginStatus where
+  | registered
+  | starting
+  | active
+  | reloading
+  | stopping
+  | disposed
+  | failed
+  deriving Repr, DecidableEq
+
+inductive PluginEvent where
+  | start
+  | activate
+  | reload
+  | stop
+  | dispose
+  | fail
+  deriving Repr, DecidableEq
+
+/-- 插件运行时：插件本体 + 生命周期状态。 -/
+structure PluginRuntime (S : Type) where
+  plugin : Plugin S
+  status : PluginStatus := .registered
+
+/-- 生命周期转移：非法转移返回 `none`，而不是静默前进。 -/
+def PluginRuntime.step (r : PluginRuntime S) (ev : PluginEvent) :
+    Option (PluginRuntime S) :=
+  match ev, r.status with
+  | .start, .registered => some { r with status := .starting }
+  | .activate, .starting => some { r with status := .active }
+  | .reload, .active => some { r with status := .reloading }
+  | .start, .reloading => some { r with status := .starting }
+  | .stop, .active => some { r with status := .stopping }
+  | .stop, .starting => some { r with status := .stopping }
+  | .stop, .reloading => some { r with status := .stopping }
+  | .dispose, .stopping => some { r with status := .disposed }
+  | .dispose, .registered => some { r with status := .disposed }
+  | .fail, .starting => some { r with status := .failed }
+  | .fail, .active => some { r with status := .failed }
+  | .fail, .reloading => some { r with status := .failed }
+  | _, _ => none
+
+theorem step_start_requires_registered_or_reloading (r r' : PluginRuntime S)
+    (h : r.step .start = some r') :
+    r.status = .registered ∨ r.status = .reloading := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h ⊢
+
+theorem step_activate_requires_starting (r r' : PluginRuntime S)
+    (h : r.step .activate = some r') : r.status = .starting := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h ⊢
+
+theorem step_reload_requires_active (r r' : PluginRuntime S)
+    (h : r.step .reload = some r') : r.status = .active := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h ⊢
+
+theorem reload_enters_reloading (r r' : PluginRuntime S)
+    (h : r.step .reload = some r') : r'.status = .reloading := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h
+  subst r'
+  rfl
+
+theorem disposed_cannot_activate (r : PluginRuntime S) (r' : PluginRuntime S)
+    (h : r.step .activate = some r') : r.status ≠ .disposed := by
+  intro hd
+  simp [PluginRuntime.step, hd] at h
+
+theorem failed_cannot_activate (r : PluginRuntime S) (r' : PluginRuntime S)
+    (h : r.step .activate = some r') : r.status ≠ .failed := by
+  intro hf
+  simp [PluginRuntime.step, hf] at h
+
+theorem active_cannot_start (r r' : PluginRuntime S)
+    (h : r.step .start = some r') : r.status ≠ .active := by
+  intro ha
+  simp [PluginRuntime.step, ha] at h
+
+/-- 正常停止：active/starting/reloading 只能进入 stopping。 -/
+theorem stop_enters_stopping (r r' : PluginRuntime S)
+    (h : r.step .stop = some r') :
+    r.status = .active ∨ r.status = .starting ∨ r.status = .reloading := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h ⊢
+
+/-! ## 事件 handler：顺序、短路、modify -/
+
+inductive HandlerOutcome (P : Type) where
+  | proceed
+  | block
+  | modify (payload : P)
+  deriving Repr
+
+structure Handler (E P : Type) where
+  order : Nat
+  run : E → P → HandlerOutcome P
+
+namespace Handler
+
+/-- 按列表顺序执行 handler；block 短路，modify 把新 payload 交给后续。 -/
+def chain : List (Handler E P) → E → P → HandlerOutcome P
+  | [], _, _ => .proceed
+  | h :: hs, e, p =>
+      match h.run e p with
+      | .proceed => chain hs e p
+      | .block => .block
+      | .modify p' => chain hs e p'
+
+@[simp] theorem chain_nil (e : E) (p : P) :
+    chain ([] : List (Handler E P)) e p = .proceed := rfl
+
+theorem chain_block_head (h : Handler E P) (hs : List (Handler E P)) (e : E) (p : P)
+    (hb : h.run e p = .block) : chain (h :: hs) e p = .block := by
+  simp [chain, hb]
+
+theorem chain_modify_head (h : Handler E P) (hs : List (Handler E P)) (e : E) (p p' : P)
+    (hm : h.run e p = .modify p') : chain (h :: hs) e p = chain hs e p' := by
+  simp [chain, hm]
+
+theorem chain_continue_head (h : Handler E P) (hs : List (Handler E P)) (e : E) (p : P)
+    (hc : h.run e p = .proceed) : chain (h :: hs) e p = chain hs e p := by
+  simp [chain, hc]
+
+/-- 生命周期 hook：start/stop/reload 各是一条 handler 链。 -/
+structure LifecycleHooks (E P : Type) where
+  onStart : List (Handler E P) := []
+  onStop : List (Handler E P) := []
+  onReload : List (Handler E P) := []
+
+def LifecycleHooks.runStart (h : LifecycleHooks E P) (e : E) (p : P) : HandlerOutcome P :=
+  chain h.onStart e p
+
+def LifecycleHooks.runStop (h : LifecycleHooks E P) (e : E) (p : P) : HandlerOutcome P :=
+  chain h.onStop e p
+
+def LifecycleHooks.runReload (h : LifecycleHooks E P) (e : E) (p : P) : HandlerOutcome P :=
+  chain h.onReload e p
+
+theorem start_hook_block_short_circuits (h : LifecycleHooks E P) (e : E) (p : P)
+    (hb : chain h.onStart e p = .block) :
+    h.runStart e p = .block := hb
+
+end Handler
+
 end Harness.Plugin

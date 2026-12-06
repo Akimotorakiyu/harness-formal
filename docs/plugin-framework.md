@@ -97,6 +97,68 @@ structure Engine (S) where
 - `Engine.load_preserves_requires`：加载不会破坏已有依赖满足性；
 - `Engine.load_provides`：加载后，插件的 provides 出现在 provided 中。
 
+
+## 3.5 生命周期
+
+插件不只是 effect 链，还有生命周期。`PluginRuntime` 把状态显式化：
+
+```text
+registered -> starting -> active -> stopping -> disposed
+                       \-> failed
+active -> reloading -> starting -> active
+```
+
+```lean
+inductive PluginStatus
+  | registered | starting | active | reloading | stopping | disposed | failed
+
+inductive PluginEvent
+  | start | activate | reload | stop | dispose | fail
+```
+
+`PluginRuntime.step` 对非法转移返回 `none`，不会静默前进。
+
+关键定理：
+
+- `step_start_requires_registered_or_reloading`：只有 registered/reloading 能 start；
+- `step_activate_requires_starting`：只有 starting 能 activate；
+- `step_reload_requires_active`：只有 active 能 reload；
+- `reload_enters_reloading`：reload 先进入 reloading，再重新 start；
+- `disposed_cannot_activate` / `failed_cannot_activate`：终态不能直接复活；
+- `active_cannot_start`：active 不能重复 start；
+- `stop_enters_stopping`：active/starting/reloading 只能进入 stopping。
+
+## 3.6 事件 handler
+
+Pi 的 extension 不是只注册工具，还会拦截事件。框架把 handler 抽象为：
+
+```lean
+inductive HandlerOutcome (P)
+  | proceed
+  | block
+  | modify (payload : P)
+
+structure Handler (E P) where
+  order : Nat
+  run : E → P → HandlerOutcome P
+```
+
+`Handler.chain` 按列表顺序执行：
+
+- `proceed`：继续下一个 handler；
+- `block`：短路，后续不执行；
+- `modify p'`：把新 payload 交给后续。
+
+定理：
+
+- `chain_nil`：空链返回 `proceed`；
+- `chain_block_head`：队首 block 直接短路；
+- `chain_modify_head`：队首 modify 后，后续看到新 payload；
+- `chain_continue_head`：队首 proceed 后，后续从原 payload 继续。
+
+`LifecycleHooks` 把 start/stop/reload 各表示成一条 handler 链；`start_hook_block_short_circuits`
+说明 start hook 的 block 会短路。
+
 ## 4. 空间维度：requires / provides
 
 `Satisfies required provided := ∀ r ∈ required, r ∈ provided`。

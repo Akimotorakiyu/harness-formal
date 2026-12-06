@@ -235,6 +235,15 @@ structure Effect (S) where
 - `Engine.load_preserves_requires`：加载不破坏已有 `requires ⊆ provided`；
 - `Engine.exact_unload_outcome`：精确插件的 engine 级卸载回到旧 state。
 
+生命周期与事件面：
+
+- `PluginStatus` / `PluginEvent` / `PluginRuntime.step`：非法生命周期转移返回 `none`；
+- `disposed_cannot_activate`、`failed_cannot_activate`、`active_cannot_start`：
+  终态/活跃态不能直接复活或重复启动；
+- `HandlerOutcome` + `Handler.chain`：事件 handler 的 proceed/block/modify 语义；
+- `chain_block_head`、`chain_modify_head`：block 短路，modify 传递新 payload；
+- `LifecycleHooks`：start/stop/reload hook 各是一条 handler 链。
+
 这把 DSH 的注册代数放进一个更宽、但更诚实的框架：**可逆注册仍精确，
 不可逆副作用显式留下残差，空间依赖通过 `requires/provides` 表达。**
 细节见 [plugin-framework.md](plugin-framework.md)。
