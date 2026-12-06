@@ -204,8 +204,8 @@ run(item, S) =
   `fair_run_terminates` 给出全完成。
 - 尚未证明：任意 `System.policy`（包括 `boardSystem.policy`）都会终止；无界动态 `spawn`
   下的终止；对抗性 scheduler 下的公平性；跨层递归 `run` 的终止；完整并发交错与
-  取消/超时竞态。有限无环 DAG 的拓扑 ranking 已由 `acyclic_has_topoRank` 给出，
-  但要求依赖闭合在 `tasks` 内，且给出的是 ranking 而非显式排序列表。
+  取消/超时竞态。有限任务图无环时，拓扑 ranking 已由 `acyclic_has_topoRank` 给出；
+  给出的是 ranking 而非显式排序列表。
 - 线性凭证已建模在 `Harness/Linear.lean`，但 `System.Cap` 仍是任意类型；
   尚未强制所有 `System` 实例必须使用 `LinearCap`。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全

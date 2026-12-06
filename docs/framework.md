@@ -272,8 +272,8 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
   「所有 `System` 都终止」这个无条件命题是假的；终止必须依赖 ranking/公平策略。
 - **DAG 环检测与拓扑序存在性**：`Dag.ranked_acyclic`、`Dag.cycle_no_rank`；
   `Dag.topo_acyclic` 证明有拓扑序证书的 DAG 无环。`Dag.acyclic_has_topoRank`
-  证明：若 `deps` 闭合在 `tasks` 内且有限任务图无环，则存在拓扑 ranking `rank d`
-  （前驱集合大小），因此拓扑序存在。
+  证明：若有限任务图在 `acyclicOn` 意义下无环，则存在拓扑 ranking `rank d`
+  （前驱集合大小），因此拓扑序存在；`deps` 指向任务外节点不影响该 ranking。
 - **事件级 finish**：`finishWithEvents_events` 证明 `finish` 追加
   `claimed` + `completed` 两条事件；`finishWithEvents_task` 证明任务投影不变。
 - **fair → board 细化**：`fair_tick_refines_boardSteps` 把 fair tick 分解为 board 的
@@ -501,9 +501,9 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   需要 `Nodup`、初始任务可 claim、封闭 board。`fairSystem` 是显式 state-dependent
   公平策略，`fair_run_terminates` 只证这一个策略；任意 `System.policy`、无界动态 `spawn`、
   对抗性 scheduler 下的终止/公平性未证明。
-- **DAG 拓扑序存在性已证但带闭合前提**：`Dag.acyclic_has_topoRank` 要求
-  `∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks`；它给出拓扑 ranking，而不是排序后的
-  显式 `order : List TaskId`。`deps` 可指向任务外节点的场景未覆盖。
+- **DAG 拓扑序存在性已证**：`Dag.acyclic_has_topoRank` 在 `acyclicOn`（任务内无环）
+  下给出拓扑 ranking，而不是排序后的显式 `order : List TaskId`；`deps` 指向任务外
+  节点不影响 ranking，但显式列表排序仍未给出。
 - **spawn 分两种**：`spawnRun` 是显式有限深度；`spawnRunWF` 需要 spawn 关系良基。
   无良基性的任意动态 spawn 可以发散（与 `loopSystem` 同理），不能无条件证明。
 - **并发只覆盖所有权/取消/超时**：`concurrent_claim_exclusive` 是 claim 互斥；

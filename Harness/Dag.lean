@@ -139,20 +139,22 @@ theorem preds_sublist_of_edge (d : Dag) {a b : TaskId} (h : edge d a b) :
     simp [hpb]
   · simp [hpa] at hx
 
-/-- `b` 的前驱里至少有 `a` 本身。 -/
-theorem a_mem_preds_b (d : Dag)
-    (hsub : ∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks)
-    {a b : TaskId} (hb : b ∈ d.tasks) (h : edge d a b) :
-    a ∈ preds d b := by
+/-- `b` 的前驱里至少有 `a` 本身（只要 `a` 是任务）。 -/
+theorem a_mem_preds_b (d : Dag) {a b : TaskId} (ha : a ∈ d.tasks)
+    (h : edge d a b) : a ∈ preds d b := by
   rw [mem_preds]
-  exact ⟨hsub b hb a h, Path.single h⟩
+  exact ⟨ha, Path.single h⟩
 
-/-- 无环时 `a` 不在自己的前驱集合里。 -/
-theorem a_not_mem_preds_a (d : Dag) (hacyc : ¬ hasCycle d) {a : TaskId}
-    (_ha : a ∈ d.tasks) : a ∉ preds d a := by
+/-- 任务内无环：从任务出发没有回到自身的路径。 -/
+def acyclicOn (d : Dag) : Prop :=
+  ∀ t ∈ d.tasks, ¬ Path d t t
+
+/-- 任务内无环时 `a` 不在自己的前驱集合里。 -/
+theorem a_not_mem_preds_a (d : Dag) (hacyc : acyclicOn d) {a : TaskId}
+    (ha : a ∈ d.tasks) : a ∉ preds d a := by
   intro hmem
   rw [mem_preds] at hmem
-  exact hacyc ⟨a, hmem.2⟩
+  exact hacyc a ha hmem.2
 
 /-- 拓扑 ranking：任务内每条依赖边都严格增大 rank。 -/
 def rankedOn (d : Dag) (r : TaskId → Nat) : Prop :=
@@ -169,28 +171,24 @@ theorem sublist_length_lt_of_ne {α : Type} {l1 l2 : List α}
 noncomputable def rank (d : Dag) (t : TaskId) : Nat :=
   (preds d t).length
 
-/-- 有限无环 DAG（依赖闭合在 `tasks` 内）有拓扑 ranking。 -/
-theorem rankedOn_rank (d : Dag)
-    (hsub : ∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks)
-    (hacyc : ¬ hasCycle d) :
+/-- 有限任务图无环 ⇒ 有拓扑 ranking。 -/
+theorem rankedOn_rank (d : Dag) (hacyc : acyclicOn d) :
     rankedOn d (rank d) := by
   intro a b ha hb h
   unfold rank
   have hs := preds_sublist_of_edge d h
   have hne : preds d a ≠ preds d b := by
     intro heq
-    have hamem := a_mem_preds_b d hsub hb h
+    have hamem := a_mem_preds_b d ha h
     have hanot := a_not_mem_preds_a d hacyc ha
     have : a ∈ preds d a := by simpa [heq] using hamem
     exact hanot this
   exact sublist_length_lt_of_ne hs hne
 
-/-- 拓扑序存在性：有限无环 DAG 存在 ranking。 -/
-theorem acyclic_has_topoRank (d : Dag)
-    (hsub : ∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks)
-    (hacyc : ¬ hasCycle d) :
+/-- 拓扑序存在性：有限任务图内无环 ⇒ 存在拓扑 ranking。 -/
+theorem acyclic_has_topoRank (d : Dag) (hacyc : acyclicOn d) :
     ∃ r : TaskId → Nat, rankedOn d r :=
-  ⟨rank d, rankedOn_rank d hsub hacyc⟩
+  ⟨rank d, rankedOn_rank d hacyc⟩
 
 end Harness.Dag
 
