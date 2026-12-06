@@ -1,0 +1,132 @@
+import Harness.Resource
+
+/-!
+# 有限容量资源池：N-slot、等待队列、服务队首
+
+`Harness/Resource.lean` 只建模独占锁。本文件把容量推广到 N：
+
+- `holders.length ≤ capacity` 是核心不变量；
+- `admit` 只在有槽时授予；
+- `release` 只移除 holder；
+- `grantHead` 在有槽时把队首 waiter 转成 holder。
+
+这是“性能测试并发度 / 端口池 / worker slot”的最小模型。
+-/
+
+namespace Harness.ResourcePool
+
+open Harness.Resource (AgentId)
+
+structure Pool where
+  capacity : Nat
+  holders : List AgentId := []
+  waiters : List AgentId := []
+  deriving Repr, DecidableEq
+
+def Pool.empty (capacity : Nat) : Pool :=
+  { capacity := capacity, holders := [], waiters := [] }
+
+def Pool.wf (p : Pool) : Prop :=
+  p.holders.length ≤ p.capacity
+
+/-- 有槽且未持有 → 授予；否则拒绝。 -/
+def Pool.admit (p : Pool) (a : AgentId) : Option Pool :=
+  if a ∈ p.holders then
+    none
+  else if p.holders.length < p.capacity then
+    some { p with holders := p.holders ++ [a] }
+  else
+    none
+
+/-- 入队；已持有或已在队列中则不变。 -/
+def Pool.enqueue (p : Pool) (a : AgentId) : Pool :=
+  if a ∈ p.holders ∨ a ∈ p.waiters then p
+  else { p with waiters := p.waiters ++ [a] }
+
+/-- 释放一个 holder。 -/
+def Pool.release (p : Pool) (a : AgentId) : Option Pool :=
+  if a ∈ p.holders then
+    some { p with holders := p.holders.erase a }
+  else none
+
+/-- 有空槽时服务队首 waiter。 -/
+def Pool.grantHead (p : Pool) : Pool :=
+  match p.waiters with
+  | [] => p
+  | w :: ws =>
+      if p.holders.length < p.capacity then
+        { p with holders := p.holders ++ [w], waiters := ws }
+      else p
+
+theorem admit_wf (p p' : Pool) (a : AgentId)
+    (_hwf : p.wf) (h : p.admit a = some p') : p'.wf := by
+  unfold Pool.admit at h
+  by_cases hmem : a ∈ p.holders
+  · simp [hmem] at h
+  · by_cases hcap : p.holders.length < p.capacity
+    · simp [hmem, hcap] at h
+      subst h
+      unfold Pool.wf
+      simp [List.length_append]
+      omega
+    · simp [hmem, hcap] at h
+
+theorem admitted_length_lt (p p' : Pool) (a : AgentId)
+    (h : p.admit a = some p') : p.holders.length < p.capacity := by
+  unfold Pool.admit at h
+  by_cases hmem : a ∈ p.holders
+  · simp [hmem] at h
+  · by_cases hcap : p.holders.length < p.capacity
+    · exact hcap
+    · simp [hmem, hcap] at h
+
+theorem release_wf (p p' : Pool) (a : AgentId)
+    (hwf : p.wf) (h : p.release a = some p') : p'.wf := by
+  unfold Pool.release at h
+  by_cases hmem : a ∈ p.holders
+  · simp [hmem] at h
+    subst h
+    unfold Pool.wf
+    unfold Pool.wf at hwf
+    rw [List.length_erase]
+    simp [hmem]
+    omega
+  · simp [hmem] at h
+
+theorem grantHead_wf (p : Pool) (hwf : p.wf) : p.grantHead.wf := by
+  unfold Pool.grantHead
+  split
+  · exact hwf
+  · split
+    · rename_i hslot
+      unfold Pool.wf
+      simp [List.length_append]
+      omega
+    · exact hwf
+
+/-- 有槽时，grantHead 把队首转成 holder。 -/
+theorem grantHead_serves (p : Pool) (w : AgentId) (ws : List AgentId)
+    (hw : p.waiters = w :: ws) (hslot : p.holders.length < p.capacity) :
+    p.grantHead.holders = p.holders ++ [w] ∧ p.grantHead.waiters = ws := by
+  simp [Pool.grantHead, hw, hslot]
+
+/-- 从空池 admit 一个 agent 的形状。 -/
+theorem admit_empty_one (a : AgentId) (p' : Pool)
+    (h : (Pool.empty 1).admit a = some p') :
+    p'.holders = [a] ∧ p'.capacity = 1 := by
+  unfold Pool.empty Pool.admit at h
+  simp at h
+  subst h
+  simp
+
+/-- 容量 1 的池子从空开始，不可能同时 admit 两个 agent。 -/
+theorem capacity_one_no_two (a b : AgentId) :
+    ¬ (∃ p₁ p₂ : Pool,
+        (Pool.empty 1).admit a = some p₁ ∧ p₁.admit b = some p₂) := by
+  rintro ⟨p₁, p₂, h₁, h₂⟩
+  obtain ⟨hholders, hcapacity⟩ := admit_empty_one a p₁ h₁
+  have hlt := admitted_length_lt p₁ p₂ b h₂
+  rw [hholders, hcapacity] at hlt
+  simp at hlt
+
+end Harness.ResourcePool

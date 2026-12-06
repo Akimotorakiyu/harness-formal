@@ -345,6 +345,10 @@ structure Effect (S) where
 - `release_transfers_to_head`：release 把锁转给 waiters 队首；
 - `ordered_no_two_way_deadlock`：按资源顺序获取不会形成两方互相等待的环。
 
+`Harness/ResourcePool.lean` 进一步把容量推广到 N：
+`admit_wf`、`release_wf`、`grantHead_wf` 保持 `holders.length ≤ capacity`，
+`grantHead_serves` 把队首 waiter 转成 holder，`capacity_one_no_two` 给出独占特例。
+
 细节见 [resource-race.md](resource-race.md)。
 
 ### 3.4 任务/业务状态机

@@ -45,6 +45,7 @@ Harness/
   Composition.lean        # lockstep product 组合
   Async.lean              # 异步交错、非干扰、公平调度
   Resource.lean           # 竞态资源：独占锁、等待队列、有序获取
+  ResourcePool.lean       # N-slot 资源池与容量不变量
   Persistence.lean        # 事件日志与 replay
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean

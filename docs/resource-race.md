@@ -84,9 +84,37 @@ theorem ordered_no_two_way_deadlock :
 
 这证明的是“有序获取排除最简单的两方环”，不是完整的多资源死锁检测。
 
+
+## 5. N-slot 资源池
+
+`Harness/ResourcePool.lean` 把独占锁推广到有限容量：
+
+```lean
+structure Pool where
+  capacity : Nat
+  holders : List AgentId := []
+  waiters : List AgentId := []
+```
+
+核心不变量：
+
+```lean
+def Pool.wf (p) : Prop := p.holders.length ≤ p.capacity
+```
+
+已证：
+
+- `admit_wf`：admit 后 holders 不超过 capacity；
+- `release_wf`：release 后仍不超过 capacity；
+- `grantHead_wf`：grantHead 后仍不超过 capacity；
+- `grantHead_serves`：有槽且 waiters 非空时，队首变成 holder；
+- `capacity_one_no_two`：capacity=1 时从空池 admit 两个 agent 不可能。
+
+这覆盖了“性能测试并发度”“端口池”“worker slot”这类有限资源。
+
 ## 4. 边界
 
-- 只建模独占资源；capacity/n 个 slot 还要扩展；
+- `Resource.lean` 只建模独占锁；`ResourcePool.lean` 已补 N-slot 容量不变量；
 - 没有超时、抢占、优先级继承；
 - 没有完整 wait-for graph 环检测；
 - 没有真实线程调度/竞态时序；
