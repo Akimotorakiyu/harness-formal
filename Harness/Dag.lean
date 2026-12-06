@@ -195,6 +195,12 @@ theorem acyclic_has_topoRank (d : Dag) (hacyc : acyclicOn d) :
 noncomputable def topoOrder (d : Dag) (r : TaskId → Nat) : List TaskId :=
   d.tasks.mergeSort (fun a b => decide (r a ≤ r b))
 
+
+theorem topoOrder_perm (d : Dag) (r : TaskId → Nat) :
+    (topoOrder d r).Perm d.tasks := by
+  unfold topoOrder
+  exact List.mergeSort_perm d.tasks _
+
 theorem topo_topoOrder (d : Dag) (r : TaskId → Nat) (hrank : rankedOn d r)
     (hclosed : ∀ a b, edge d a b → a ∈ d.tasks ∧ b ∈ d.tasks) :
     topo d (topoOrder d r) := by
