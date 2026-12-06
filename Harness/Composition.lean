@@ -133,6 +133,25 @@ noncomputable def syncProduct (m₁ : System S₁ C₁ Cmd₁ Cap₁)
     exact ⟨m₁.step_guard s.1 κ.1 c.1 s'.1 κ'.1 h1,
            m₂.step_guard s.2 κ.2 c.2 s'.2 κ'.2 h2⟩
 
+
+theorem syncProductStep_post_halt_eq (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p p' : S₁ × S₂)
+    (k k' : Cap₁ × Cap₂) (c : Cmd₁ × Cmd₂)
+    (h : syncProductStep m₁ m₂ p k c = some (p', k')) :
+    m₁.halt (m₁.commit p'.1 c.1) c.1 =
+      m₂.halt (m₂.commit p'.2 c.2) c.2 := by
+  unfold syncProductStep at h
+  split at h
+  · split at h
+    · dsimp only at h
+      split at h
+      · simp at h
+        rw [← h.1]
+        assumption
+      · simp at h
+    · simp at h
+  · simp at h
+
 theorem syncProduct_tick_fst (m₁ : System S₁ C₁ Cmd₁ Cap₁) (m₂ : System S₂ C₂ Cmd₂ Cap₂)
     (p p' : S₁ × S₂) (c : Cmd₁ × Cmd₂)
     (h : (syncProduct m₁ m₂).tick p = some (p', c)) :
