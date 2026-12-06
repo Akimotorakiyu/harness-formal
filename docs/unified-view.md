@@ -14,13 +14,15 @@
 把单 agent 的 `(S, C, A, get, adopt, π, δ, halt)` 扩展一个**线性凭证** `K`：
 
 ```lean
-structure System (S Cmd Cap : Type) where
-  view   : S → C
-  policy : C → Cmd
-  guard  : S → Cap → Cmd → Prop
-  step   : S → Cap → Cmd → Option (S × Cap)
-  commit : S → Cmd → S
-  halt   : S → Cmd → Bool
+structure System (S C Cmd Cap : Type) where
+  view    : S → C
+  policy  : C → Cmd
+  current : S → Option Cap
+  guard   : S → Cap → Cmd → Prop
+  step    : S → Cap → Cmd → Option (S × Cap)
+  commit  : S → Cmd → S
+  halt    : S → Cmd → Bool
+  step_guard : ∀ s κ c s' κ', step s κ c = some (s', κ') → guard s κ c
 ```
 
 一次转移是：
@@ -134,14 +136,16 @@ run(item, S) =
 - **可回收**：凭证过期后回到 ready 或 blocked。
 - **可审计**：完成对应 `commit` 里的一条事件。
 
-这些性质已经在两个文件里分别证明：
+这些性质已经收束到 `Harness/Unified.lean`：
 
-- 单 agent：`Harness/Framework.lean` 的 `Machine.run_halted`、`Lens`、`GateAlgebra`。
-- 编排：`Harness/Orchestration.lean` 的 `Task.complete`、`expire_poison`、
-  `Gate`、`Grant`、`Journal`。
-
-统一视角只是把它们放进同一个 `System` 签名；具体实例仍保留在
-`ThirdPartyAnalysis/` 与 `ThirdPartyAnalysis/Orchestration/`。
+- 统一回路：`System.run_zero`、`run_stuck_no_cap`、`run_stuck_guard`、`run_halted`、
+  `step_implies_guard`。
+- 单 agent 实例：`machineToSystem`、`Machine.run_eq_system`（`Machine.run` 与
+  `System.run` 在相同 fuel 下完全一致）。
+- 编排单元实例：`taskSystem`、`task_claim_step`、`task_stale_complete_none`、
+  `task_expire_step`。
+- 底层领域证明仍在 `Harness/Framework.lean` 与 `Harness/Orchestration.lean`；
+  具体系统仍在 `ThirdPartyAnalysis/` 与 `ThirdPartyAnalysis/Orchestration/`。
 
 ---
 
@@ -158,7 +162,9 @@ run(item, S) =
 ## 7. 边界
 
 - 这是**结构统一**，不是行为等价：单 agent 的内部策略与编排的调度策略仍是各自实现。
-- `System` 签名是概念层；Lean 中目前分别由 `Machine` 与 `Orchestration` 组件证明，
-  没有把它们收束成单个 Lean structure。
-- 没有形式化递归 `run` 的终止性（递归深度 / fuel）与跨层栈安全。
+- `System` 已在 `Harness/Unified.lean` 中形式化，并接入 `Machine` 与单个 `Task` 两个实例；
+  但多任务 board / DAG 仍由 `Harness/Orchestration.lean` 的组件分别证明，尚未收束成
+  一个统一的 board-level `System` 实例。
+- `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
+  仍是运行时问题。
 - 九个系统的产品形态、UI、持久化后端、网络协议不在此视角内。

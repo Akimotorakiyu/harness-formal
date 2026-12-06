@@ -32,6 +32,7 @@ lake build
 Harness/
   Framework.lean          # 通用框架与定理
   Orchestration.lean      # 通用编排理论
+  Unified.lean            # 统一 System 与 Machine/Task 实例
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
     Pi.lean
