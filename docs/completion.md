@@ -20,7 +20,7 @@
 | 文件 | 内容 | 关键定理 |
 |---|---|---|
 | `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
-| `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trans`、`invariant_of_step_preserves` |
+| `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trace_left_rel`、`Bisim.trace_right_rel`、`Bisim.trans`、`invariant_of_step_preserves` |
 | `Harness/Composition.lean` | lockstep product、halting 对齐的 syncProduct | `productStep_guard`、`product_halt`（任一侧 halt 即停）、`syncProductStep_post_halt_eq`、`syncProduct_tick_fst/snd`、`syncProduct_trace_fst/snd` |
 | `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference` |
 | `Harness/Implementation.lean` | run/trace/action-log refinement | `TraceRefines`、`ActionRefines`、`traceRefines_trans`、`actionRefines_trans` |

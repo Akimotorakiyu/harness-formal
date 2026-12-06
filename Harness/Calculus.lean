@@ -147,6 +147,55 @@ theorem Bisim.trace_left {m₁ m₂ : System S C Cmd Cap} {R : S → S → Prop}
       obtain ⟨s₂', ht₂, _, hh⟩ := (h s0 s₂ hr).2.1 s0' c0 ht
       exact ⟨s₂', Trace.halt ht₂ (by rw [← hh]; exact hhalt)⟩
 
+
+/-- 左侧 trace 被模拟，且最终状态仍满足 `R`。 -/
+theorem Bisim.trace_left_rel {m₁ m₂ : System S C Cmd Cap} {R : S → S → Prop}
+    (h : Bisim m₁ m₂ R) {s₁ s₁' : S} {tr : List Cmd}
+    (htr : Trace m₁ s₁ tr s₁') :
+    ∀ s₂, R s₁ s₂ → ∃ s₂', Trace m₂ s₂ tr s₂' ∧ R s₁' s₂' := by
+  induction htr with
+  | nil s =>
+      intro s₂ hr
+      exact ⟨s₂, Trace.nil s₂, hr⟩
+  | step ht hhalt hrest ih =>
+      rename_i s0 s0' c0 rest s0''
+      intro s₂ hr
+      obtain ⟨s₂', ht₂, hr', hh⟩ := (h s0 s₂ hr).2.1 s0' c0 ht
+      have hhalt₂ : m₂.halt s₂' c0 = false := by
+        rw [← hh]
+        exact hhalt
+      obtain ⟨s₂'', htr₂, hr''⟩ := ih s₂' hr'
+      exact ⟨s₂'', Trace.step ht₂ hhalt₂ htr₂, hr''⟩
+  | halt ht hhalt =>
+      rename_i s0 s0' c0
+      intro s₂ hr
+      obtain ⟨s₂', ht₂, hr', hh⟩ := (h s0 s₂ hr).2.1 s0' c0 ht
+      exact ⟨s₂', Trace.halt ht₂ (by rw [← hh]; exact hhalt), hr'⟩
+
+/-- 右侧 trace 被模拟，且最终状态仍满足 `R`。 -/
+theorem Bisim.trace_right_rel {m₁ m₂ : System S C Cmd Cap} {R : S → S → Prop}
+    (h : Bisim m₁ m₂ R) {s₂ s₂' : S} {tr : List Cmd}
+    (htr : Trace m₂ s₂ tr s₂') :
+    ∀ s₁, R s₁ s₂ → ∃ s₁', Trace m₁ s₁ tr s₁' ∧ R s₁' s₂' := by
+  induction htr with
+  | nil s =>
+      intro s₁ hr
+      exact ⟨s₁, Trace.nil s₁, hr⟩
+  | step ht hhalt hrest ih =>
+      rename_i s0 s0' c0 rest s0''
+      intro s₁ hr
+      obtain ⟨s₁', ht₁, hr', hh⟩ := (h s₁ s0 hr).2.2 s0' c0 ht
+      have hhalt₁ : m₁.halt s₁' c0 = false := by
+        rw [hh]
+        exact hhalt
+      obtain ⟨s₁'', htr₁, hr''⟩ := ih s₁' hr'
+      exact ⟨s₁'', Trace.step ht₁ hhalt₁ htr₁, hr''⟩
+  | halt ht hhalt =>
+      rename_i s0 s0' c0
+      intro s₁ hr
+      obtain ⟨s₁', ht₁, hr', hh⟩ := (h s₁ s0 hr).2.2 s0' c0 ht
+      exact ⟨s₁', Trace.halt ht₁ (by rw [hh]; exact hhalt), hr'⟩
+
 /-- Bisimulation 给出双向 trace 包含。 -/
 theorem bisim_refines_both {m₁ m₂ : System S C Cmd Cap} {R : S → S → Prop}
     (h : Bisim m₁ m₂ R) {s₁ s₂ : S} (hr : R s₁ s₂) :
