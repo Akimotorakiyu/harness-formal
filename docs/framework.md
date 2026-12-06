@@ -588,7 +588,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - **不形式化真实事务/网络/时钟**：PostgreSQL `SKIP LOCKED`、HTTP 幂等键、cron 时区、
   远程 host、进程信号都只是模型外的实现。
 - **不覆盖完整治理**：leader election、org chart 的传递闭包、三层预算结算、
-  CAS label 冲突、plugin lifecycle 未建模。
+  CAS label 冲突、plugin lifecycle 在编排层未接入（独立模型见 `Harness/Plugin.lean`）。
 - **不覆盖 UI/CLI 协议**：四个系统的 Web/CLI 事件只保留编排决策所需的状态机。
 - **进展性/终止有前提**：单步 deadlock freedom 是 `board_progress_step`；顺序公平终止
   需要 `Nodup`、初始任务可 claim、封闭 board。`fairSystem` 是显式 state-dependent

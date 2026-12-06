@@ -263,6 +263,18 @@ theorem join_some_ready (g g' : TaskGraph) (f : ForkJoin)
   · simp at h
 
 
+
+theorem join_some_join_status (g g' : TaskGraph) (f : ForkJoin)
+    (h : g.join f = some g') :
+    (g'.task f.join).status = .succeeded := by
+  classical
+  unfold TaskGraph.join at h
+  split at h
+  · simp at h
+    subst h
+    exact joinDone_join_status g f
+  · simp at h
+
 theorem join_some_of_ready (g : TaskGraph) (f : ForkJoin)
     (h : g.joinReady f) : ∃ g', g.join f = some g' := by
   classical

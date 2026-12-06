@@ -208,7 +208,9 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - `timeout_step_none`：超时等价于取消；
 - `WaitGraph.ranked_no_cycle`：有序 wait-for graph 无环；
 - `AsyncBisim` / `AsyncBisim.refl` / `AsyncBisim.step_preserves` /
-  `AsyncBisim.runN`：逐组件异步 bisimulation 定义、自反性、单步保持和按同一调度执行的关系保持。
+  `AsyncBisim.runN`：逐组件异步 bisimulation 定义、自反性、单步保持和按同一调度执行的关系保持；
+- `AsyncBisimCmd`：命令敏感异步 bisimulation 定义；
+- `round_robin_infinite`：round-robin 选择器无限次选中每个组件。
 
 这是异步交错的最小语义；真实线程、取消竞态、概率调度仍不在模型内。
 
