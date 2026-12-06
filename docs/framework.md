@@ -336,7 +336,18 @@ structure Effect (S) where
 [unified-view.md](unified-view.md)。
 
 
-### 3.3 任务/业务状态机
+### 3.3 竞态资源
+
+`Harness/Resource.lean` 用 `Lock` 建模独占端口/性能测试槽位：
+
+- `exclusive_race_no_two_winners`：两个 agent 不可能同时拿到 grant；
+- `release_requires_owner`：只有 owner 能 release；
+- `release_transfers_to_head`：release 把锁转给 waiters 队首；
+- `ordered_no_two_way_deadlock`：按资源顺序获取不会形成两方互相等待的环。
+
+细节见 [resource-race.md](resource-race.md)。
+
+### 3.4 任务/业务状态机
 
 `Harness/Workflow.lean` 把镜头从框架转到业务任务：
 

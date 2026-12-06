@@ -7,6 +7,7 @@ import Harness.Workflow
 import Harness.Calculus
 import Harness.Composition
 import Harness.Async
+import Harness.Resource
 import Harness.Persistence
 import Harness.Concurrency
 import Harness.Implementation
