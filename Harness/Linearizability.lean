@@ -42,4 +42,20 @@ theorem chain_to_linearizable (order : List (Op S)) (h : Chain order s0 s1) :
     linearizable order s0 s1 :=
   ⟨order, List.Perm.refl order, h⟩
 
+
+theorem Chain.append {xs ys : List (Op S)} {s0 s1 s2 : S}
+    (h1 : Chain xs s0 s1) (h2 : Chain ys s1 s2) :
+    Chain (xs ++ ys) s0 s2 := by
+  induction h1 with
+  | nil s => simpa using h2
+  | cons op rest a b c hpre hpost hrest ih =>
+      exact Chain.cons op (rest ++ ys) a b s2 hpre hpost (ih h2)
+
+theorem linearizable_append {h1 h2 : List (Op S)} {s0 s1 s2 : S}
+    (l1 : linearizable h1 s0 s1) (l2 : linearizable h2 s1 s2) :
+    linearizable (h1 ++ h2) s0 s2 := by
+  obtain ⟨o1, hp1, hc1⟩ := l1
+  obtain ⟨o2, hp2, hc2⟩ := l2
+  exact ⟨o1 ++ o2, hp1.append hp2, Chain.append hc1 hc2⟩
+
 end Harness.Linearizability

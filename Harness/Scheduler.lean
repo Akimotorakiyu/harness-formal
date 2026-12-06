@@ -32,4 +32,13 @@ theorem round_robin_fair (a : AsyncSystem S C Cmd Cap)
     StrongFair a (roundRobin width) s i :=
   roundRobin_strongFair a width i hi s
 
+
+theorem round_robin_liveness (a : AsyncSystem S C Cmd Cap)
+    (width i : Nat) (hi : i < width) (s : AState S)
+    (henabled : ∀ n, a.enabled (a.runN (roundRobin width) n s) i) :
+    ∃ n, roundRobin width n = i ∧
+      (a.step (a.runN (roundRobin width) n s) i).isSome :=
+  fair_schedule_reaches a (roundRobin width) i s
+    (roundRobin_infinitelyOften width i hi) henabled
+
 end Harness.Scheduler

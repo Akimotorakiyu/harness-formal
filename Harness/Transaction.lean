@@ -90,4 +90,10 @@ theorem recover_idempotent (log : List Txn) :
   rw [List.filter_filter]
   simp
 
+
+theorem recover_append (l1 l2 : List Txn) :
+    recover (l1 ++ l2) = recover l1 ++ recover l2 := by
+  unfold recover
+  simp
+
 end Harness.Transaction

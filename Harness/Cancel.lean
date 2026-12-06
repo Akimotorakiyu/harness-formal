@@ -56,6 +56,7 @@ theorem cancel_linearizes (s s' : CancelState)
   cases s <;> simp [CancelState.step] at h
   exact ⟨rfl, h.symm⟩
 
+
 theorem cancelled_terminal (s : CancelState) (e : CancelEvent)
     (h : s = .cancelled) : s.step e = none := by
   subst h
