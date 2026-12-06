@@ -132,6 +132,27 @@ theorem retry_enters_running (t t' : WorkTask)
   subst t'
   rfl
 
+
+theorem fail_failed_iff (t t' : WorkTask)
+    (h : t.step .fail = some t') :
+    t'.status = .failed ↔ t.maxAttempts ≤ t.attempts + 1 := by
+  cases hs : t.status <;> simp [WorkTask.step, hs] at h
+  split at h
+  · simp at h
+    subst t'
+    constructor
+    · intro hf
+      cases hf
+    · intro hle
+      omega
+  · simp at h
+    subst t'
+    constructor
+    · intro _
+      omega
+    · intro _
+      rfl
+
 theorem retry_requires_retrying (t t' : WorkTask)
     (h : t.step .retry = some t') : t.status = .retrying := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h ⊢
