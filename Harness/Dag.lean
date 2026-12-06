@@ -249,5 +249,14 @@ theorem topo_topoOrder (d : Dag) (r : TaskId → Nat) (hrank : rankedOn d r)
         subst hba
         omega
 
+
+/-- 有限任务图内无环且依赖边闭合时，存在显式拓扑列表。 -/
+theorem acyclic_has_topoOrder (d : Dag)
+    (hclosed : ∀ a b, edge d a b → a ∈ d.tasks ∧ b ∈ d.tasks)
+    (hacyc : acyclicOn d) :
+    ∃ order : List TaskId, topo d order := by
+  refine ⟨topoOrder d (rank d), ?_⟩
+  exact topo_topoOrder d (rank d) (rankedOn_rank d hacyc) hclosed
+
 end Harness.Dag
 
