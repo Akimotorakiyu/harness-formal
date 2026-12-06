@@ -183,6 +183,52 @@ theorem fail_then_retry_running (t t1 t2 : WorkTask)
     t2.status = .running :=
   retry_enters_running t1 t2 hr
 
+
+/-- 一次失败 +（若进入 retrying）重试。 -/
+def WorkTask.failRetry (t : WorkTask) : Option WorkTask :=
+  match t.step .fail with
+  | none => none
+  | some t1 =>
+      match t1.step .retry with
+      | none => some t1
+      | some t2 => some t2
+
+theorem failRetry_status (t t' : WorkTask)
+    (h : t.failRetry = some t') :
+    t'.status = .running ∨ t'.status = .retrying ∨ t'.status = .failed := by
+  unfold WorkTask.failRetry at h
+  cases hf : t.step .fail with
+  | none => simp [hf] at h
+  | some t1 =>
+      cases hr : t1.step .retry with
+      | none =>
+          simp [hf, hr] at h
+          subst h
+          right
+          exact fail_enters_retry_or_failed t t1 hf
+      | some t2 =>
+          simp [hf, hr] at h
+          subst h
+          left
+          exact retry_enters_running t1 t2 hr
+
+theorem failRetry_attempts (t t' : WorkTask)
+    (h : t.failRetry = some t') :
+    t'.attempts = t.attempts + 1 := by
+  unfold WorkTask.failRetry at h
+  cases hf : t.step .fail with
+  | none => simp [hf] at h
+  | some t1 =>
+      cases hr : t1.step .retry with
+      | none =>
+          simp [hf, hr] at h
+          subst h
+          exact fail_increments_attempts t t1 hf
+      | some t2 =>
+          simp [hf, hr] at h
+          subst h
+          exact fail_then_retry_attempts t t1 t2 hf hr
+
 theorem retry_increments_epoch (t t' : WorkTask)
     (h : t.step .retry = some t') : t'.epoch = t.epoch + 1 := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h
