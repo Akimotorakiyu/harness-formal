@@ -175,4 +175,166 @@ theorem task_stale_complete_none (t : OTask) (a : AgentId) (epoch token : Nat) (
 theorem task_expire_step (t : OTask) :
     taskStep t () .expire = some (t.expire, ()) := rfl
 
+
+/-! ## 实例 3：多任务 board -/
+
+inductive BoardEvent where
+  | claimed (id : Nat) (a : AgentId)
+  | completed (id : Nat) (a : AgentId) (ok : Bool)
+  | expired (id : Nat)
+  deriving Repr
+
+/-- 一个可寻址的任务板：`task id` 返回该任务；`ids` 用于 halt 扫描。 -/
+structure Board where
+  ids : List Nat := []
+  task : Nat → Option OTask := fun _ => none
+  events : List BoardEvent := []
+
+inductive BoardCmd where
+  | claim (id : Nat) (a : AgentId)
+  | complete (id : Nat) (a : AgentId) (epoch token : Nat) (ok : Bool)
+  | expire (id : Nat)
+  deriving Repr
+
+def BoardEvent.ofCmd : BoardCmd → BoardEvent
+  | .claim id a => .claimed id a
+  | .complete id a _ _ ok => .completed id a ok
+  | .expire id => .expired id
+
+def Board.set (b : Board) (id : Nat) (t : OTask) : Board :=
+  { b with task := fun i => if i = id then some t else b.task i }
+
+theorem Board.set_same (b : Board) (id : Nat) (t : OTask) :
+    (b.set id t).task id = some t := by
+  simp [Board.set]
+
+theorem Board.set_other (b : Board) (id other : Nat) (t : OTask) (h : other ≠ id) :
+    (b.set id t).task other = b.task other := by
+  simp [Board.set, h]
+
+/-- 板上没有 ready 任务：halt 条件。 -/
+def Board.noReady (b : Board) : Bool :=
+  b.ids.all (fun id =>
+    match b.task id with
+    | none => true
+    | some t => t.state != .ready)
+
+/-- 板上某个任务可被 `a` claim。 -/
+def Board.readyTask (b : Board) (id : Nat) (a : AgentId) : Prop :=
+  ∃ t, b.task id = some t ∧ t.canClaim a
+
+def boardGuard (b : Board) (_ : Unit) (c : BoardCmd) : Prop :=
+  match c with
+  | .claim id a => b.readyTask id a
+  | .complete id a epoch token ok =>
+      ∃ t, b.task id = some t ∧ t.complete a epoch token ok ≠ none
+  | .expire id => ∃ t, b.task id = some t
+
+noncomputable def boardStep (b : Board) (_ : Unit) (c : BoardCmd) : Option (Board × Unit) :=
+  match c with
+  | .claim id a =>
+      match b.task id with
+      | some t =>
+          if h : t.canClaim a then some (b.set id (t.claim a h), ()) else none
+      | none => none
+  | .complete id a epoch token ok =>
+      match b.task id with
+      | some t =>
+          match t.complete a epoch token ok with
+          | some t' => some (b.set id t', ())
+          | none => none
+      | none => none
+  | .expire id =>
+      match b.task id with
+      | some t => some (b.set id t.expire, ())
+      | none => none
+
+def boardCommit (b : Board) (c : BoardCmd) : Board :=
+  { b with events := b.events ++ [BoardEvent.ofCmd c] }
+
+def boardHalt (b : Board) (_ : BoardCmd) : Bool := b.noReady
+
+theorem boardStep_guard : ∀ (b : Board) (κ : Unit) (c : BoardCmd) (b' : Board) (κ' : Unit),
+    boardStep b κ c = some (b', κ') → boardGuard b κ c := by
+  intro b κ c b' κ' h
+  cases c with
+  | claim id a =>
+      cases ht : b.task id with
+      | none => simp [boardStep, ht] at h
+      | some t =>
+          by_cases hc : t.canClaim a
+          · exact ⟨t, ht, hc⟩
+          · simp [boardStep, ht, hc] at h
+  | complete id a epoch token ok =>
+      cases ht : b.task id with
+      | none => simp [boardStep, ht] at h
+      | some t =>
+          by_cases hc : t.complete a epoch token ok = none
+          · simp [boardStep, ht, hc] at h
+          · exact ⟨t, ht, hc⟩
+  | expire id =>
+      cases ht : b.task id with
+      | none => simp [boardStep, ht] at h
+      | some t => exact ⟨t, ht⟩
+
+/-- 多任务 board 接入统一 System：`Cap = Unit`，事件由 `commit` 追加。 -/
+noncomputable def boardSystem : System Board Unit BoardCmd Unit where
+  view _ := ()
+  policy _ := .expire 0
+  current _ := some ()
+  guard := boardGuard
+  step := boardStep
+  commit := boardCommit
+  halt := boardHalt
+  step_guard := boardStep_guard
+
+theorem board_claim_step (b : Board) (id : Nat) (a : AgentId) (t : OTask)
+    (ht : b.task id = some t) (h : t.canClaim a) :
+    boardStep b () (.claim id a) = some (b.set id (t.claim a h), ()) := by
+  simp [boardStep, ht, h]
+
+theorem board_claim_missing (b : Board) (id : Nat) (a : AgentId)
+    (h : b.task id = none) : boardStep b () (.claim id a) = none := by
+  simp [boardStep, h]
+
+theorem board_claim_guard_rejected (b : Board) (id : Nat) (a : AgentId) (t : OTask)
+    (ht : b.task id = some t) (h : ¬ t.canClaim a) :
+    boardStep b () (.claim id a) = none := by
+  simp [boardStep, ht, h]
+
+theorem board_complete_stale (b : Board) (id : Nat) (a : AgentId) (epoch token : Nat)
+    (ok : Bool) (t : OTask) (ht : b.task id = some t)
+    (h : t.complete a epoch token ok = none) :
+    boardStep b () (.complete id a epoch token ok) = none := by
+  simp [boardStep, ht, h]
+
+theorem board_expire_step (b : Board) (id : Nat) (t : OTask)
+    (ht : b.task id = some t) :
+    boardStep b () (.expire id) = some (b.set id t.expire, ()) := by
+  simp [boardStep, ht]
+
+/-- claim 一个任务不会改变另一个任务。 -/
+theorem board_claim_preserves_other (b : Board) (id other : Nat) (a : AgentId)
+    (t : OTask) (ht : b.task id = some t) (h : t.canClaim a) (hne : other ≠ id) :
+    (boardStep b () (.claim id a)).map (fun p => p.1.task other) = some (b.task other) := by
+  rw [board_claim_step b id a t ht h]
+  simp [Board.set_other b id other (t.claim a h) hne]
+
+/-- claim 会作为事件被 commit 追加，而不是隐藏改写。 -/
+theorem board_commit_appends (b : Board) (c : BoardCmd) :
+    (boardCommit b c).events = b.events ++ [BoardEvent.ofCmd c] := by
+  simp [boardCommit]
+
+/-- halt 等价于板上没有 ready 任务。 -/
+theorem board_halt_iff (b : Board) (c : BoardCmd) :
+    boardHalt b c = true ↔ b.noReady = true := by
+  rfl
+
+/-- board 级一步 halt 后，统一回路不再继续。 -/
+theorem board_run_halted (b b' : Board) (c : BoardCmd) (n : Nat)
+    (htick : boardSystem.tick b = some (b', c))
+    (hhalt : boardSystem.halt b' c = true) :
+    boardSystem.run (n + 1) b = b' :=
+  run_halted boardSystem n b b' c htick hhalt
+
 end Harness.Unified

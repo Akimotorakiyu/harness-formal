@@ -144,6 +144,9 @@ run(item, S) =
   `System.run` 在相同 fuel 下完全一致）。
 - 编排单元实例：`taskSystem`、`task_claim_step`、`task_stale_complete_none`、
   `task_expire_step`。
+- 多任务 board 实例：`boardSystem`、`board_claim_step`、`board_claim_guard_rejected`、
+  `board_complete_stale`、`board_expire_step`、`board_claim_preserves_other`、
+  `board_commit_appends`、`board_run_halted`。
 - 底层领域证明仍在 `Harness/Framework.lean` 与 `Harness/Orchestration.lean`；
   具体系统仍在 `ThirdPartyAnalysis/` 与 `ThirdPartyAnalysis/Orchestration/`。
 
@@ -162,9 +165,11 @@ run(item, S) =
 ## 7. 边界
 
 - 这是**结构统一**，不是行为等价：单 agent 的内部策略与编排的调度策略仍是各自实现。
-- `System` 已在 `Harness/Unified.lean` 中形式化，并接入 `Machine` 与单个 `Task` 两个实例；
-  但多任务 board / DAG 仍由 `Harness/Orchestration.lean` 的组件分别证明，尚未收束成
-  一个统一的 board-level `System` 实例。
+- `System` 已在 `Harness/Unified.lean` 中形式化，并接入 `Machine`、单个 `Task` 与
+  多任务 `Board` 三个实例。
+- `boardSystem` 的 DAG/queue/gate/budget 仍由 `Task` 字段与
+  `Harness/Orchestration.lean` 的组件表达；尚未证明「任意可达 board 状态都存在可调度任务」
+  这样的进展性定理。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
   仍是运行时问题。
 - 九个系统的产品形态、UI、持久化后端、网络协议不在此视角内。
