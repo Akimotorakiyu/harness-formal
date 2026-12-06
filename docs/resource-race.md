@@ -108,7 +108,11 @@ def Pool.wf (p) : Prop := p.holders.length ≤ p.capacity
 - `release_wf`：release 后仍不超过 capacity；
 - `grantHead_wf`：grantHead 后仍不超过 capacity；
 - `grantHead_serves`：有槽且 waiters 非空时，队首变成 holder；
-- `capacity_one_no_two`：capacity=1 时从空池 admit 两个 agent 不可能。
+- `capacity_one_no_two`：capacity=1 时从空池 admit 两个 agent 不可能；
+- `grantHead_progress`：服务队首严格减少 waiters 长度；
+- `release_waiters`：release 不改变 waiters；
+- `release_creates_slot`：release 后空出一个槽位；
+- `release_service_progress`：一次 release + grantHead 至少服务一个 waiter。
 
 这覆盖了“性能测试并发度”“端口池”“worker slot”这类有限资源。
 

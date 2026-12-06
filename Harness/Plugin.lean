@@ -552,6 +552,38 @@ theorem stopOrder_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
     (RuntimeTree.node r l r').stopOrder =
       l.stopOrder ++ r'.stopOrder ++ [r.plugin.name] := rfl
 
+
+inductive LifecycleEvent where
+  | start
+  | activate
+  | stop
+  | dispose
+  deriving Repr, DecidableEq
+
+/-- 实际生命周期事件序列：父 start/activate -> 左 -> 右。 -/
+def startTrace : RuntimeTree S → List (String × LifecycleEvent)
+  | leaf r => [(r.plugin.name, .start), (r.plugin.name, .activate)]
+  | node r l r' =>
+      (r.plugin.name, .start) :: (r.plugin.name, .activate) ::
+        (l.startTrace ++ r'.startTrace)
+
+/-- 停止事件序列：左 -> 右 -> 父 stop/dispose。 -/
+def stopTrace : RuntimeTree S → List (String × LifecycleEvent)
+  | leaf r => [(r.plugin.name, .stop), (r.plugin.name, .dispose)]
+  | node r l r' =>
+      l.stopTrace ++ r'.stopTrace ++
+        [(r.plugin.name, .stop), (r.plugin.name, .dispose)]
+
+theorem startTrace_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
+    (RuntimeTree.node r l r').startTrace =
+      (r.plugin.name, .start) :: (r.plugin.name, .activate) ::
+        (l.startTrace ++ r'.startTrace) := rfl
+
+theorem stopTrace_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
+    (RuntimeTree.node r l r').stopTrace =
+      l.stopTrace ++ r'.stopTrace ++
+        [(r.plugin.name, .stop), (r.plugin.name, .dispose)] := rfl
+
 end RuntimeTree
 
 end Harness.Plugin

@@ -201,6 +201,9 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - `InfinitelyOften`：公平调度定义；
 - `fair_schedule_reaches`：若 `i` 持续 enabled 且调度无限频繁地选中 `i`，则某一步确实执行 `i`；
 - `cancel_self_comp` / `cancelled_step_none`：取消后的组件不再被调度；
+- `cancel_step_other`：取消 `j` 不影响 `i ≠ j` 的 step；
+- `cancel_or_step`：cancel 与 step 竞争只有两种线性化结果；
+- `StrongFair` / `strong_fair_selected`：强公平选择定义；
 - `timeout_step_none`：超时等价于取消；
 - `WaitGraph.ranked_no_cycle`：有序 wait-for graph 无环。
 

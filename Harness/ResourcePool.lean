@@ -129,4 +129,49 @@ theorem capacity_one_no_two (a b : AgentId) :
   rw [hholders, hcapacity] at hlt
   simp at hlt
 
+
+/-- grantHead 在有槽时严格减少 waiters 长度。 -/
+theorem grantHead_progress (p : Pool) (w : AgentId) (ws : List AgentId)
+    (hw : p.waiters = w :: ws) (hslot : p.holders.length < p.capacity) :
+    p.grantHead.waiters.length < p.waiters.length := by
+  simp [Pool.grantHead, hw, hslot]
+
+/-- release 不改变 waiters。 -/
+theorem release_waiters (p p' : Pool) (a : AgentId)
+    (h : p.release a = some p') : p'.waiters = p.waiters := by
+  unfold Pool.release at h
+  split at h
+  · simp at h
+    subst h
+    rfl
+  · simp at h
+
+/-- release 后空出一个槽位。 -/
+theorem release_creates_slot (p p' : Pool) (a : AgentId)
+    (hwf : p.wf) (hcap : 0 < p.capacity) (hmem : a ∈ p.holders)
+    (h : p.release a = some p') :
+    p'.holders.length < p'.capacity := by
+  unfold Pool.release at h
+  simp [hmem] at h
+  subst h
+  unfold Pool.wf at hwf
+  rw [List.length_erase]
+  simp [hmem]
+  omega
+
+/-- 一次 release + grantHead 至少服务一个 waiter。 -/
+theorem release_service_progress (p p' : Pool) (a w : AgentId) (ws : List AgentId)
+    (hwf : p.wf) (hcap : 0 < p.capacity) (hmem : a ∈ p.holders)
+    (hrel : p.release a = some p') (hwait : p.waiters = w :: ws) :
+    p'.grantHead.waiters.length < p.waiters.length := by
+  have hslot := release_creates_slot p p' a hwf hcap hmem hrel
+  have hwaiters := release_waiters p p' a hrel
+  have hwait' : p'.waiters = w :: ws := by
+    rw [hwaiters, hwait]
+  have hprog := grantHead_progress p' w ws hwait' hslot
+  rw [hwaiters] at hprog
+  rw [hwait] at hprog
+  rw [hwait]
+  exact hprog
+
 end Harness.ResourcePool

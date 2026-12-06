@@ -229,7 +229,9 @@ def stopOrder : RuntimeTree S → List String
 定理：
 
 - `startOrder_node`：父在启动序列最前；
-- `stopOrder_node`：父在停止序列最后。
+- `stopOrder_node`：父在停止序列最后；
+- `startTrace_node`：实际事件序列是父 start/activate → 左 → 右；
+- `stopTrace_node`：实际停止事件是左 → 右 → 父 stop/dispose。
 
 reactive 激活：
 

@@ -79,6 +79,28 @@ theorem timeout_step_none (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat)
     (a.timeout i).step s i = none := by
   simp [AsyncSystem.timeout, cancelled_step_none]
 
+
+/-- 取消 `j` 不影响 `j` 之外组件的 step 选择。 -/
+theorem cancel_step_other (a : AsyncSystem S C Cmd Cap) (s : AState S)
+    (i j : Nat) (hij : i ≠ j) :
+    (a.cancel j).step s i = a.step s i := by
+  simp [AsyncSystem.cancel, AsyncSystem.step, hij]
+
+/-- 取消 `i` 之后，`i` 不再 step；这是取消的线性化点。 -/
+theorem cancel_after_step_none (a : AsyncSystem S C Cmd Cap) (s s' : AState S) (i : Nat)
+    (_h : a.step s i = some s') : (a.cancel i).step s' i = none :=
+  cancelled_step_none a s' i
+
+/-- 取消和 step 的竞争只有两种结果：
+    step 先发生，之后被取消；或取消先发生，step 不再发生。 -/
+theorem cancel_or_step (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
+    (a.cancel i).step s i = none ∧
+    (∀ s', a.step s i = some s' → (a.cancel i).step s' i = none) := by
+  constructor
+  · exact cancelled_step_none a s i
+  · intro s' h
+    exact cancel_after_step_none a s s' i h
+
 /-- 按调度序列执行。 -/
 def AsyncSystem.run (a : AsyncSystem S C Cmd Cap) :
     List Nat → AState S → AState S
@@ -136,5 +158,17 @@ theorem fair_schedule_reaches (a : AsyncSystem S C Cmd Cap)
   | some p =>
       refine ⟨k, by simpa using hk, ?_⟩
       simp [AsyncSystem.step, hm, htick]
+
+/-- 强公平：如果 `i` 无限频繁 enabled，则调度必须无限频繁选中 `i`。 -/
+def StrongFair (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat) (s : AState S)
+    (i : Nat) : Prop :=
+  (∀ n, ∃ k, a.enabled (a.runN sched (n + k) s) i) →
+    InfinitelyOften sched i
+
+theorem strong_fair_selected (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat)
+    (s : AState S) (i : Nat) (h : StrongFair a sched s i)
+    (hen : ∀ n, ∃ k, a.enabled (a.runN sched (n + k) s) i) :
+    InfinitelyOften sched i :=
+  h hen
 
 end Harness.Async

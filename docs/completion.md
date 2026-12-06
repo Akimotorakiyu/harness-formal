@@ -36,7 +36,7 @@
 | 生命周期状态机 | `disposed_cannot_activate`、`active_cannot_start` |
 | handler | `chain_block_head`、`chain_modify_head` |
 | reactive 激活 | `activate_some_requires` |
-| 启动/停止顺序 | `startOrder_node`、`stopOrder_node` |
+| 启动/停止顺序 | `startOrder_node`、`stopOrder_node`、`startTrace_node`、`stopTrace_node` |
 | 子先父后 dispose | `dispose_blocked_by_active_left/right` |
 
 ## 3. 任务与业务状态
@@ -59,7 +59,7 @@
 | 不可重入 | `holder_cannot_acquire` |
 | 释放转移 | `release_transfers_to_head` |
 | N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf` |
-| 队首服务 | `grantHead_serves` |
+| 队首服务 | `grantHead_serves`、`grantHead_progress`、`release_service_progress` |
 | 有序获取无死锁 | `ordered_no_two_way_deadlock` |
 | wait-for graph 无环 | `ranked_no_cycle` |
 
