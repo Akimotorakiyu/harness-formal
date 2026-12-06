@@ -236,7 +236,9 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
 - **ack 不是完成**：`Journal.acked` 只表示 command 已提交；effect 必须发生在 commit 之后。
 
 统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）见
-[orchestration-synthesis.md](orchestration-synthesis.md)。
+[orchestration-synthesis.md](orchestration-synthesis.md)；
+把单 agent 与编排统一成同一个递归 `System` 的视角见
+[unified-view.md](unified-view.md)。
 
 ---
 

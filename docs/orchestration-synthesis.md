@@ -174,6 +174,9 @@ Orchestrator = schedule ∘ admit ∘ own ∘ commit
 它们不是四个竞争答案，而是同一个 `(W, ≤, G, κ, E)` 在「工作单元粒度、凭证形态、
 提交语义」上的四个特殊解。基准分数只说明某个解在某个负载下更好，不改变这个结构关系。
 
+把编排与单 agent 再统一成同一个递归 `System` 的视角见
+[unified-view.md](unified-view.md)。
+
 ---
 
 ## 6. Lean 对应

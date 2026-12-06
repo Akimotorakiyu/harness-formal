@@ -109,3 +109,4 @@ $$
 - [实例映射与定理索引](docs/instances.md)
 - [Agent 编排：四个系统的形式化](docs/orchestration.md)
 - [Agent 编排的统一视角](docs/orchestration-synthesis.md)
+- [Agent 与编排的统一视角](docs/unified-view.md)
