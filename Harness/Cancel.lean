@@ -71,6 +71,17 @@ theorem running_fail_failed :
     CancelState.run .running [.fail] = some .failed := by
   simp [CancelState.run, CancelState.step]
 
+
+theorem cancelled_run_cons (e : CancelEvent) (es : List CancelEvent) :
+    CancelState.run .cancelled (e :: es) = none := by
+  unfold CancelState.run
+  simp [CancelState.step]
+
+theorem failed_run_cons (e : CancelEvent) (es : List CancelEvent) :
+    CancelState.run .failed (e :: es) = none := by
+  unfold CancelState.run
+  simp [CancelState.step]
+
 theorem cancelled_terminal (s : CancelState) (e : CancelEvent)
     (h : s = .cancelled) : s.step e = none := by
   subst h
