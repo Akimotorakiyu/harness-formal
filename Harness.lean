@@ -13,6 +13,8 @@ import Harness.ResourcePool
 import Harness.WaitGraph
 import Harness.Persistence
 import Harness.Concurrency
+import Harness.Cancel
+import Harness.Transaction
 import Harness.Implementation
 import Harness.Refinement
 import Harness.Dag

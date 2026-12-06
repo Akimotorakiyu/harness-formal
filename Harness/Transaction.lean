@@ -1,0 +1,75 @@
+import Harness.Persistence
+
+/-!
+# 事务日志、幂等、隔离级别与恢复
+
+抽象模型：
+
+- 每条日志有唯一 `id`；
+- `apply` 先检查 `applied`，重复条目不会二次生效；
+- `recover` 只回放 `committed` 条目；
+- 隔离级别用枚举表示，`serializable` 禁止脏读。
+
+不建模真实数据库的锁、MVCC、WAL 格式。
+-/
+
+namespace Harness.Transaction
+
+structure LogEntry where
+  id : Nat
+  payload : Nat
+  deriving Repr, DecidableEq
+
+structure TxState where
+  value : Nat := 0
+  applied : List Nat := []
+  deriving Repr, DecidableEq
+
+def TxState.apply (s : TxState) (e : LogEntry) : TxState :=
+  if e.id ∈ s.applied then s
+  else { value := s.value + e.payload, applied := e.id :: s.applied }
+
+theorem apply_idempotent (s : TxState) (e : LogEntry) :
+    (s.apply e).apply e = s.apply e := by
+  unfold TxState.apply
+  by_cases h : e.id ∈ s.applied
+  · simp [h]
+  · simp [h, List.mem_cons]
+
+inductive IsoLevel where
+  | readUncommitted
+  | readCommitted
+  | repeatableRead
+  | serializable
+  deriving Repr, DecidableEq
+
+def allowsDirtyRead : IsoLevel → Bool
+  | .readUncommitted => true
+  | _ => false
+
+theorem serializable_no_dirty_read :
+    allowsDirtyRead .serializable = false := rfl
+
+structure Txn where
+  id : Nat
+  payload : Nat
+  committed : Bool := false
+  deriving Repr, DecidableEq
+
+def recover (log : List Txn) : List Txn :=
+  log.filter (fun t => t.committed)
+
+theorem recover_only_committed (log : List Txn) :
+    ∀ t ∈ recover log, t.committed = true := by
+  intro t ht
+  unfold recover at ht
+  rw [List.mem_filter] at ht
+  exact ht.2
+
+theorem recover_idempotent (log : List Txn) :
+    recover (recover log) = recover log := by
+  unfold recover
+  rw [List.filter_filter]
+  simp
+
+end Harness.Transaction

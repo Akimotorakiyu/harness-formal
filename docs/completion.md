@@ -22,7 +22,9 @@
 | `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
 | `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trace_left_rel`、`Bisim.trace_right_rel`、`Bisim.trans`、`invariant_of_step_preserves` |
 | `Harness/Composition.lean` | lockstep product、halting 对齐的 syncProduct | `productStep_guard`、`product_halt`（任一侧 halt 即停）、`syncProductStep_post_halt_eq`、`syncProduct_tick_fst/snd`、`syncProduct_trace_fst/snd` |
-| `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference` |
+| `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference`、`dynamic_low_untouched` |
+| `Harness/Cancel.lean` | 取消/错误状态机 | `cancel_linearizes`、`cancelled_terminal`、`failed_terminal` |
+| `Harness/Transaction.lean` | 日志幂等、隔离、恢复 | `apply_idempotent`、`recover_only_committed`、`recover_idempotent` |
 | `Harness/Implementation.lean` | run/trace/action-log refinement | `TraceRefines`、`TraceRefinesFrom`、`traceRefinesFrom_refl`、`traceRefinesFrom_trans_eq`、`RelComp`、`traceRefinesFrom_trans`、`bisim_traceRefinesFrom`、`bisim_traceRefinesFrom_both`、`ActionRefines`、`actionLog_eq_of_trace_eq`、`traceRefines_trans`、`actionRefines_trans` |
 | `Harness/Async.lean` | 异步交错、非干扰、公平、取消、命令 trace | `stepCmd`、`AsyncTrace`、`runTrace_trace`、`run_untouched_set`、`AsyncBisimCmd`、`AsyncBisimCmd.step_forward`、`AsyncBisimCmd.toBisim`、`round_robin_infinite`、`roundRobin_infinitelyOften`、`roundRobin_strongFair`、`run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
 | `Harness/Persistence.lean` | event log、action log、replay、快照、compact | `Trace.actionLog_eq`、`actionLog_append`、`replay_snapshot`、`replay_compact` |
