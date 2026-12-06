@@ -14,6 +14,8 @@ import Harness.Calculus
 
 namespace Harness.Composition
 
+open Harness.Calculus
+
 open Harness.Unified
 
 def productGuard (m₁ : System S₁ C₁ Cmd₁ Cap₁) (m₂ : System S₂ C₂ Cmd₂ Cap₂)
@@ -195,5 +197,109 @@ theorem syncProduct_tick_snd (m₁ : System S₁ C₁ Cmd₁ Cap₁) (m₂ : Sys
               have hstep := syncProductStep_snd m₁ m₂ p p0 (k1, k2) k0
                 (m₁.policy (m₁.view p.1), m₂.policy (m₂.view p.2)) hs
               simp [System.tick, hc2, hstep]
+
+
+theorem syncProduct_tick_halt_eq (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p p' : S₁ × S₂) (c : Cmd₁ × Cmd₂)
+    (h : (syncProduct m₁ m₂).tick p = some (p', c)) :
+    m₁.halt p'.1 c.1 = m₂.halt p'.2 c.2 := by
+  unfold System.tick at h
+  simp only [syncProduct] at h
+  cases hc1 : m₁.current p.1 with
+  | none => simp [hc1] at h
+  | some k1 =>
+      cases hc2 : m₂.current p.2 with
+      | none => simp [hc1, hc2] at h
+      | some k2 =>
+          cases hs : syncProductStep m₁ m₂ p (k1, k2)
+              (m₁.policy (m₁.view p.1), m₂.policy (m₂.view p.2)) with
+          | none => simp [hc1, hc2, hs] at h
+          | some x =>
+              obtain ⟨p0, k0⟩ := x
+              simp [hc1, hc2, hs] at h
+              rw [← h.1, ← h.2]
+              simpa using syncProductStep_post_halt_eq m₁ m₂ p p0 (k1, k2) k0
+                (m₁.policy (m₁.view p.1), m₂.policy (m₂.view p.2)) hs
+
+
+theorem syncProduct_halt_left_false (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p : S₁ × S₂) (c : Cmd₁ × Cmd₂)
+    (hhalt : (syncProduct m₁ m₂).halt p c = false)
+    (heq : m₁.halt p.1 c.1 = m₂.halt p.2 c.2) :
+    m₁.halt p.1 c.1 = false := by
+  by_cases h1 : m₁.halt p.1 c.1 = true
+  · have h2 : m₂.halt p.2 c.2 = true := by
+      rw [← heq]
+      exact h1
+    have hp : (syncProduct m₁ m₂).halt p c = true := by
+      simp [syncProduct, h1, h2]
+    rw [hp] at hhalt
+    cases hhalt
+  · simpa using h1
+
+theorem syncProduct_halt_right_false (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p : S₁ × S₂) (c : Cmd₁ × Cmd₂)
+    (hhalt : (syncProduct m₁ m₂).halt p c = false)
+    (heq : m₁.halt p.1 c.1 = m₂.halt p.2 c.2) :
+    m₂.halt p.2 c.2 = false := by
+  by_cases h2 : m₂.halt p.2 c.2 = true
+  · have h1 : m₁.halt p.1 c.1 = true := by
+      rw [heq]
+      exact h2
+    have hp : (syncProduct m₁ m₂).halt p c = true := by
+      simp [syncProduct, h1, h2]
+    rw [hp] at hhalt
+    cases hhalt
+  · simpa using h2
+
+theorem syncProduct_halt_left_true (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p : S₁ × S₂) (c : Cmd₁ × Cmd₂)
+    (hhalt : (syncProduct m₁ m₂).halt p c = true) :
+    m₁.halt p.1 c.1 = true := by
+  have hb : m₁.halt p.1 c.1 = true ∧ m₂.halt p.2 c.2 = true := by
+    simpa [syncProduct, Bool.and_eq_true] using hhalt
+  exact hb.1
+
+theorem syncProduct_halt_right_true (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p : S₁ × S₂) (c : Cmd₁ × Cmd₂)
+    (hhalt : (syncProduct m₁ m₂).halt p c = true) :
+    m₂.halt p.2 c.2 = true := by
+  have hb : m₁.halt p.1 c.1 = true ∧ m₂.halt p.2 c.2 = true := by
+    simpa [syncProduct, Bool.and_eq_true] using hhalt
+  exact hb.2
+
+theorem syncProduct_trace_fst (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p p' : S₁ × S₂)
+    (tr : List (Cmd₁ × Cmd₂))
+    (h : Trace (syncProduct m₁ m₂) p tr p') :
+    Trace m₁ p.1 (tr.map Prod.fst) p'.1 := by
+  induction h with
+  | nil => exact Trace.nil _
+  | step ht hhalt hrest ih =>
+      exact Trace.step
+        (syncProduct_tick_fst m₁ m₂ _ _ _ ht)
+        (syncProduct_halt_left_false m₁ m₂ _ _ hhalt (syncProduct_tick_halt_eq m₁ m₂ _ _ _ ht))
+        ih
+  | halt ht hhalt =>
+      exact Trace.halt
+        (syncProduct_tick_fst m₁ m₂ _ _ _ ht)
+        (syncProduct_halt_left_true m₁ m₂ _ _ hhalt)
+
+theorem syncProduct_trace_snd (m₁ : System S₁ C₁ Cmd₁ Cap₁)
+    (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p p' : S₁ × S₂)
+    (tr : List (Cmd₁ × Cmd₂))
+    (h : Trace (syncProduct m₁ m₂) p tr p') :
+    Trace m₂ p.2 (tr.map Prod.snd) p'.2 := by
+  induction h with
+  | nil => exact Trace.nil _
+  | step ht hhalt hrest ih =>
+      exact Trace.step
+        (syncProduct_tick_snd m₁ m₂ _ _ _ ht)
+        (syncProduct_halt_right_false m₁ m₂ _ _ hhalt (syncProduct_tick_halt_eq m₁ m₂ _ _ _ ht))
+        ih
+  | halt ht hhalt =>
+      exact Trace.halt
+        (syncProduct_tick_snd m₁ m₂ _ _ _ ht)
+        (syncProduct_halt_right_true m₁ m₂ _ _ hhalt)
 
 end Harness.Composition
