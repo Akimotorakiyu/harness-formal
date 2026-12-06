@@ -78,4 +78,17 @@ theorem actionLog_eq_of_trace_eq {m₁ m₂ : System S C Cmd Cap}
     actionLog m₁ s tr = actionLog m₂ s tr := by
   rw [Trace.actionLog_eq m₁ h₁, Trace.actionLog_eq m₂ h₂, hs]
 
+
+/-- 关系参数化的 trace refinement。 -/
+def TraceRefinesFrom (impl spec : System S C Cmd Cap) (R : S → S → Prop) : Prop :=
+  ∀ s₁ s₂, R s₁ s₂ → ∀ tr s₁', Trace impl s₁ tr s₁' →
+    ∃ s₂', Trace spec s₂ tr s₂'
+
+/-- Bisimulation 蕴含关系参数化的 trace refinement。 -/
+theorem bisim_traceRefinesFrom {impl spec : System S C Cmd Cap}
+    {R : S → S → Prop} (h : Bisim impl spec R) :
+    TraceRefinesFrom impl spec R := by
+  intro s₁ s₂ hr tr s₁' htr
+  exact h.trace_left htr s₂ hr
+
 end Harness.Implementation
