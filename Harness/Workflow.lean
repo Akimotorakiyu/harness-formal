@@ -502,6 +502,23 @@ theorem revoke_increments_revision (d d' : Decision)
   · subst d'; rfl
   · subst d'; rfl
 
+
+
+theorem accept_revision_gt (d d' : Decision)
+    (h : d.step .accept = some d') : d.revision < d'.revision := by
+  rw [accept_increments_revision d d' h]
+  omega
+
+theorem reject_revision_gt (d d' : Decision)
+    (h : d.step .reject = some d') : d.revision < d'.revision := by
+  rw [reject_increments_revision d d' h]
+  omega
+
+theorem revoke_revision_gt (d d' : Decision)
+    (h : d.step .revoke = some d') : d.revision < d'.revision := by
+  rw [revoke_increments_revision d d' h]
+  omega
+
 theorem accept_requires_arbitrating (d d' : Decision)
     (h : d.step .accept = some d') : d.stage = .arbitrating := by
   cases hs : d.stage <;> simp [Decision.step, hs] at h ⊢
