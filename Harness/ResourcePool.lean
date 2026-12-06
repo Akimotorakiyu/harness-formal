@@ -211,6 +211,7 @@ theorem request_queued_waiters (p p' : Pool) (a : AgentId)
     · right; simp [hmem]
 
 
+
 theorem enqueue_wf (p : Pool) (a : AgentId) (hwf : p.wf) : (p.enqueue a).wf := by
   by_cases hmem : a ∈ p.holders ∨ a ∈ p.waiters
   · simpa [Pool.enqueue, hmem] using hwf
@@ -275,6 +276,16 @@ theorem serviceAny_progress (p p' : Pool)
       simp [hh] at h
       have hmem : a ∈ p.holders := by simp [hh]
       exact service_progress p p' a w ws hwf hcap hmem h hw
+
+
+theorem serviceAny_empties_single (p p' : Pool) (w : AgentId)
+    (hwf : p.wf) (hcap : 0 < p.capacity)
+    (hwait : p.waiters = [w]) (h : p.serviceAny = some p') :
+    p'.waiters = [] := by
+  have hlt := serviceAny_progress p p' hwf hcap ⟨w, [], hwait⟩ h
+  have hlen1 : p.waiters.length = 1 := by rw [hwait]; rfl
+  have hlen : p'.waiters.length = 0 := by omega
+  exact List.eq_nil_of_length_eq_zero hlen
 
 
 end Harness.ResourcePool
