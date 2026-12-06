@@ -167,6 +167,27 @@ def AsyncSystem.run (a : AsyncSystem S C Cmd Cap) :
       | none => s
       | some s' => a.run rest s'
 
+
+/-- 有限宽度上的 round-robin 选择器。 -/
+def roundRobin (width : Nat) (n : Nat) : Nat := n % width
+
+/-- round-robin 对每个 `i < width` 都无限次选中。 -/
+theorem round_robin_infinite (width i : Nat) (hi : i < width) :
+    ∀ k, ∃ n, k ≤ n ∧ roundRobin width n = i := by
+  intro k
+  refine ⟨k * width + i, ?_, ?_⟩
+  · have hw : 0 < width := Nat.lt_of_le_of_lt (Nat.zero_le i) hi
+    have hk : k ≤ k * width := by
+      calc k = k * 1 := by rw [Nat.mul_one]
+        _ ≤ k * width := Nat.mul_le_mul_left k (Nat.succ_le_of_lt hw)
+    omega
+  · unfold roundRobin
+    rw [Nat.add_mod]
+    have hzero : k * width % width = 0 := by
+      rw [Nat.mul_comm, Nat.mul_mod_right]
+    rw [hzero]
+    simp [Nat.mod_eq_of_lt hi]
+
 /-- 调度从未碰 `i`，则 `i` 的状态保持不变。 -/
 theorem AsyncSystem.run_untouched (a : AsyncSystem S C Cmd Cap)
     (sched : List Nat) (i : Nat) (hi : i ∉ sched) (s : AState S) :
@@ -238,6 +259,44 @@ def AsyncBisim (a₁ a₂ : AsyncSystem S C Cmd Cap)
       ∃ s₂', a₂.step s₂ i = some s₂' ∧ R i (s₁' i) (s₂' i)) ∧
     (∀ s₂', a₂.step s₂ i = some s₂' →
       ∃ s₁', a₁.step s₁ i = some s₁' ∧ R i (s₁' i) (s₂' i))
+
+
+/-- 命令敏感的异步 bisimulation：同一次调度必须产生同一个命令。 -/
+def AsyncBisimCmd (a₁ a₂ : AsyncSystem S C Cmd Cap)
+    (R : Nat → S → S → Prop) : Prop :=
+  ∀ i (s₁ s₂ : AState S), R i (s₁ i) (s₂ i) →
+    ∀ c s₁', a₁.stepCmd s₁ i = some (s₁', c) →
+      ∃ s₂', a₂.stepCmd s₂ i = some (s₂', c) ∧ R i (s₁' i) (s₂' i)
+
+
+theorem stepCmd_component_same (a : AsyncSystem S C Cmd Cap)
+    (s₁ s₂ : AState S) (i : Nat) (h : s₁ i = s₂ i) :
+    (a.stepCmd s₁ i).map (fun p => (p.1 i, p.2)) =
+      (a.stepCmd s₂ i).map (fun p => (p.1 i, p.2)) := by
+  unfold AsyncSystem.stepCmd
+  rw [h]
+  cases hc : a.comp i with
+  | none => simp
+  | some m =>
+      cases ht : m.tick (s₂ i) with
+      | none => simp [ht]
+      | some p =>
+          obtain ⟨s', c⟩ := p
+          simp [ht]
+
+theorem AsyncBisimCmd.refl (a : AsyncSystem S C Cmd Cap) :
+    AsyncBisimCmd a a (fun _ => Eq) := by
+  intro i s₁ s₂ hR c s₁' hstep
+  have hmap := stepCmd_component_same a s₁ s₂ i hR
+  rw [hstep] at hmap
+  cases hs2 : a.stepCmd s₂ i with
+  | none => simp [hs2] at hmap
+  | some p =>
+      obtain ⟨s₂', c₂⟩ := p
+      simp [hs2] at hmap
+      obtain ⟨hstate, hcmd⟩ := hmap
+      subst hcmd
+      exact ⟨s₂', rfl, hstate⟩
 
 /-- 只比较组件 `i` 的 step 结果。 -/
 theorem step_component_same (a : AsyncSystem S C Cmd Cap)

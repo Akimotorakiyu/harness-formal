@@ -59,12 +59,12 @@ def product (m₁ : System S₁ C₁ Cmd₁ Cap₁)
   guard := productGuard m₁ m₂
   step := productStep m₁ m₂
   commit p c := (m₁.commit p.1 c.1, m₂.commit p.2 c.2)
-  halt p c := m₁.halt p.1 c.1 && m₂.halt p.2 c.2
+  halt p c := m₁.halt p.1 c.1 || m₂.halt p.2 c.2
   step_guard := productStep_guard m₁ m₂
 
 theorem product_halt (m₁ : System S₁ C₁ Cmd₁ Cap₁)
     (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p : S₁ × S₂) (c : Cmd₁ × Cmd₂) :
-    (product m₁ m₂).halt p c = (m₁.halt p.1 c.1 && m₂.halt p.2 c.2) := rfl
+    (product m₁ m₂).halt p c = (m₁.halt p.1 c.1 || m₂.halt p.2 c.2) := rfl
 
 
 end Harness.Composition

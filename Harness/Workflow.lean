@@ -232,6 +232,7 @@ theorem cancelled_branch_blocks_join (g : TaskGraph) (f : ForkJoin) (b : TaskId)
   cases hs
 
 
+
 /-- 合并动作：在所有分支成功后把 join 任务置为 succeeded。 -/
 def TaskGraph.joinDone (g : TaskGraph) (f : ForkJoin) : TaskGraph :=
   { g with
@@ -247,6 +248,27 @@ theorem joinDone_other_status (g : TaskGraph) (f : ForkJoin) (id : TaskId)
     (hid : id ≠ f.join) :
     (g.joinDone f).task id = g.task id := by
   simp [TaskGraph.joinDone, hid]
+
+
+/-- 只有在 `joinReady` 时才允许执行合并。 -/
+noncomputable def TaskGraph.join (g : TaskGraph) (f : ForkJoin) : Option TaskGraph := by
+  classical
+  exact if g.joinReady f then some (g.joinDone f) else none
+
+theorem join_some_ready (g g' : TaskGraph) (f : ForkJoin)
+    (h : g.join f = some g') : g.joinReady f := by
+  unfold TaskGraph.join at h
+  split at h
+  · assumption
+  · simp at h
+
+theorem join_none_not_ready (g : TaskGraph) (f : ForkJoin)
+    (h : g.join f = none) : ¬ g.joinReady f := by
+  unfold TaskGraph.join at h
+  split at h
+  · simp at h
+  · assumption
+
 
 /-! ## 4. 裁决 / 撤销 / 拒绝 -/
 

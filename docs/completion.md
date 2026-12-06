@@ -21,7 +21,7 @@
 |---|---|---|
 | `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
 | `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trans`、`invariant_of_step_preserves` |
-| `Harness/Composition.lean` | lockstep product | `productStep_guard`、`product_halt` |
+| `Harness/Composition.lean` | lockstep product，任一侧 halt 即停 | `productStep_guard`、`product_halt` |
 | `Harness/Async.lean` | 异步交错、非干扰、公平、取消、命令 trace | `stepCmd`、`AsyncTrace`、`runTrace_trace`、`run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
 | `Harness/Persistence.lean` | event log、replay、快照、compact | `replay_snapshot`、`replay_compact` |
 | `Harness/WaitGraph.lean` | wait-for graph 无环 | `ranked_no_cycle`、`no_two_way_edge` |

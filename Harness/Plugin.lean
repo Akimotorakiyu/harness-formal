@@ -554,6 +554,42 @@ theorem startRuntime_active (r r' : PluginRuntime S)
       simp [hs] at h
       exact step_activate_enters_active r1 r' h
 
+
+/-- 树上是否所有插件都已 active。 -/
+def allActive : RuntimeTree S → Bool
+  | leaf r => decide (r.status = .active)
+  | node r l r2 => decide (r.status = .active) && l.allActive && r2.allActive
+
+theorem start_allActive : ∀ (t : RuntimeTree S) (t' : RuntimeTree S),
+    t.start = some t' → t'.allActive = true := by
+  intro t
+  induction t with
+  | leaf r =>
+      intro t' h
+      unfold RuntimeTree.start at h
+      cases hs : startRuntime r with
+      | none => simp [hs] at h
+      | some r' =>
+          simp [hs] at h
+          subst h
+          simp [RuntimeTree.allActive, startRuntime_active r r' hs]
+  | node r l r2 ihl ihr =>
+      intro t' h
+      unfold RuntimeTree.start at h
+      cases hp : startRuntime r with
+      | none => simp [hp] at h
+      | some r' =>
+          cases hl : l.start with
+          | none => simp [hp, hl] at h
+          | some l' =>
+              cases hr : r2.start with
+              | none => simp [hp, hl, hr] at h
+              | some r'2 =>
+                  simp [hp, hl, hr] at h
+                  subst h
+                  simp [RuntimeTree.allActive, startRuntime_active r r' hp,
+                    ihl l' hl, ihr r'2 hr]
+
 theorem start_leaf_active (r r' : PluginRuntime S)
     (h : (RuntimeTree.leaf r).start = some (RuntimeTree.leaf r')) :
     r'.status = .active := by

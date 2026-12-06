@@ -152,7 +152,7 @@ def product (m₁ : System S₁ C₁ Cmd₁ Cap₁)
 已证：
 
 - `productStep_guard`：product step 成功 ⇒ 两侧 guard 都成立；
-- `product_halt`：halt 是两侧 conjunction。
+- `product_halt`：halt 是两侧 disjunction，任一侧 halt 则 product 停止。
 
 这是同步组合；异步 interleaving 还需要 scheduler/公平性。
 
