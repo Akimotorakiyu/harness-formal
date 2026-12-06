@@ -519,6 +519,25 @@ theorem revoke_revision_gt (d d' : Decision)
   rw [revoke_increments_revision d d' h]
   omega
 
+
+theorem investigate_preserves_revision (d d' : Decision)
+    (h : d.step .investigate = some d') : d'.revision = d.revision := by
+  cases hs : d.stage <;> simp [Decision.step, hs] at h
+  subst d'
+  rfl
+
+theorem plan_preserves_revision (d d' : Decision)
+    (h : d.step .plan = some d') : d'.revision = d.revision := by
+  cases hs : d.stage <;> simp [Decision.step, hs] at h
+  subst d'
+  rfl
+
+theorem arbitrate_preserves_revision (d d' : Decision)
+    (h : d.step .arbitrate = some d') : d'.revision = d.revision := by
+  cases hs : d.stage <;> simp [Decision.step, hs] at h
+  subst d'
+  rfl
+
 theorem accept_requires_arbitrating (d d' : Decision)
     (h : d.step .accept = some d') : d.stage = .arbitrating := by
   cases hs : d.stage <;> simp [Decision.step, hs] at h ⊢
