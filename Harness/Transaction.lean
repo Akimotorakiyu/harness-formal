@@ -50,6 +50,24 @@ def allowsDirtyRead : IsoLevel → Bool
 theorem serializable_no_dirty_read :
     allowsDirtyRead .serializable = false := rfl
 
+
+def allowsNonRepeatableRead : IsoLevel → Bool
+  | .readUncommitted => true
+  | .readCommitted => true
+  | _ => false
+
+def allowsPhantomRead : IsoLevel → Bool
+  | .readUncommitted => true
+  | .readCommitted => true
+  | .repeatableRead => true
+  | .serializable => false
+
+theorem serializable_no_nonrepeatable_read :
+    allowsNonRepeatableRead .serializable = false := rfl
+
+theorem serializable_no_phantom_read :
+    allowsPhantomRead .serializable = false := rfl
+
 structure Txn where
   id : Nat
   payload : Nat

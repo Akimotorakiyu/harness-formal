@@ -7,6 +7,7 @@ import Harness.Workflow
 import Harness.Calculus
 import Harness.Composition
 import Harness.Async
+import Harness.Scheduler
 import Harness.Security
 import Harness.Resource
 import Harness.ResourcePool
@@ -15,6 +16,7 @@ import Harness.Persistence
 import Harness.Concurrency
 import Harness.Cancel
 import Harness.Transaction
+import Harness.Linearizability
 import Harness.Implementation
 import Harness.Refinement
 import Harness.Dag
