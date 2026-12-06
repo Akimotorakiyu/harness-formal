@@ -334,4 +334,28 @@ theorem serviceAny_empties_single (p p' : Pool) (w : AgentId)
 
 
 
+
+theorem serviceAny_none_holders_empty (p : Pool)
+    (h : p.serviceAny = none) : p.holders = [] := by
+  unfold Pool.serviceAny at h
+  cases hh : p.holders with
+  | nil => rfl
+  | cons a as =>
+      simp [hh] at h
+      unfold Pool.service at h
+      simp [Pool.release, hh] at h
+
+theorem serviceAny_some_of_holders (p : Pool) (h : p.holders ≠ []) :
+    ∃ p', p.serviceAny = some p' := by
+  unfold Pool.serviceAny
+  cases hh : p.holders with
+  | nil => exact False.elim (h hh)
+  | cons a as =>
+      have hrel : p.release a = some { p with holders := p.holders.erase a } := by
+        unfold Pool.release
+        simp [hh]
+      refine ⟨{ p with holders := p.holders.erase a }.grantHead, ?_⟩
+      unfold Pool.service
+      simp [hrel]
+
 end Harness.ResourcePool
