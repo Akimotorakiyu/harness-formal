@@ -96,6 +96,16 @@ theorem serializable_strongest (l : IsoLevel) :
     IsoLevel.strength l ≤ IsoLevel.strength .serializable := by
   cases l <;> simp [IsoLevel.strength]
 
+
+theorem readUncommitted_allows_dirty :
+    allowsDirtyRead .readUncommitted = true := rfl
+
+theorem serializable_no_anomalies :
+    allowsDirtyRead .serializable = false ∧
+      allowsNonRepeatableRead .serializable = false ∧
+      allowsPhantomRead .serializable = false :=
+  ⟨rfl, rfl, rfl⟩
+
 structure Txn where
   id : Nat
   payload : Nat
