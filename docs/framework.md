@@ -242,7 +242,10 @@ structure Effect (S) where
   终态/活跃态不能直接复活或重复启动；
 - `HandlerOutcome` + `Handler.chain`：事件 handler 的 proceed/block/modify 语义；
 - `chain_block_head`、`chain_modify_head`：block 短路，modify 传递新 payload；
-- `LifecycleHooks`：start/stop/reload hook 各是一条 handler 链。
+- `LifecycleHooks`：start/stop/reload hook 各是一条 handler 链；
+- `NestedPlugin.flatten` / `effects`：嵌套插件展平为有序 effect 链；
+- `NestedPlugin.revert_exact`：全 exact 的嵌套树回到前态；
+- `RuntimeTree.dispose_blocked_by_active_left/right`：子插件未 disposed 时父不能 dispose。
 
 这把 DSH 的注册代数放进一个更宽、但更诚实的框架：**可逆注册仍精确，
 不可逆副作用显式留下残差，空间依赖通过 `requires/provides` 表达。**

@@ -160,6 +160,14 @@ def Plugin.Exact (p : Plugin S) : Prop :=
 def Plugin.hasIrreversible (p : Plugin S) : Bool :=
   p.effects.any (fun e => decide (e.kind = .irreversible))
 
+theorem Plugin.hasIrreversible_eq_false (p : Plugin S) (h : p.Exact) :
+    p.hasIrreversible = false := by
+  unfold Plugin.hasIrreversible
+  apply List.any_eq_false.mpr
+  intro e he
+  have hek := (h e he).1
+  simp [hek]
+
 /-- 插件卸载结果：先检查不可逆，再尝试精确/补偿。 -/
 def Plugin.unload (p : Plugin S) (s : S) : UnloadOutcome S :=
   if p.hasIrreversible then
@@ -374,5 +382,128 @@ theorem start_hook_block_short_circuits (h : LifecycleHooks E P) (e : E) (p : P)
     h.runStart e p = .block := hb
 
 end Handler
+
+
+/-! ## 嵌套插件：树、展平与生命周期顺序 -/
+
+/-- 嵌套插件树。`node` 是“父 + 子树”，`fork` 是并列子树。 -/
+inductive NestedPlugin (S : Type) where
+  | leaf (p : Plugin S)
+  | node (p : Plugin S) (child : NestedPlugin S)
+  | fork (left right : NestedPlugin S)
+
+namespace NestedPlugin
+
+/-- 展平顺序：父在子前；fork 先左后右。 -/
+def flatten : NestedPlugin S → List (Plugin S)
+  | leaf p => [p]
+  | node p c => p :: flatten c
+  | fork l r => flatten l ++ flatten r
+
+/-- 嵌套插件自己的 effect 链 = 展平后按顺序拼起来。 -/
+def effects (t : NestedPlugin S) : List (Effect S) :=
+  t.flatten.flatMap (fun p => p.effects)
+
+def apply (t : NestedPlugin S) (s : S) : S :=
+  Ledger.apply { entries := t.effects } s
+
+def revert (t : NestedPlugin S) (s : S) : Option S :=
+  Ledger.revert { entries := t.effects } s
+
+theorem effects_exact (t : NestedPlugin S)
+    (h : ∀ p ∈ t.flatten, p.Exact) :
+    ∀ e ∈ t.effects, e.Exact := by
+  intro e he
+  unfold effects at he
+  rw [List.mem_flatMap] at he
+  obtain ⟨p, hp, hep⟩ := he
+  exact h p hp e hep
+
+/-- 嵌套插件的精确卸载：所有子插件都是 exact 时，整个树回到前态。 -/
+theorem revert_exact (t : NestedPlugin S)
+    (h : ∀ p ∈ t.flatten, p.Exact) (s : S) :
+    t.revert (t.apply s) = some s :=
+  Ledger.revert_exact { entries := t.effects } (effects_exact t h) s
+
+def hasIrreversible : NestedPlugin S → Bool
+  | leaf p => p.hasIrreversible
+  | node p c => p.hasIrreversible || c.hasIrreversible
+  | fork l r => l.hasIrreversible || r.hasIrreversible
+
+theorem hasIrreversible_eq_false (t : NestedPlugin S)
+    (h : ∀ p ∈ t.flatten, p.Exact) : t.hasIrreversible = false := by
+  induction t with
+  | leaf p =>
+      exact Plugin.hasIrreversible_eq_false p (h p (by simp [flatten]))
+  | node p c ih =>
+      have hp : p.Exact := h p (by simp [flatten])
+      have hc : ∀ q ∈ c.flatten, q.Exact := by
+        intro q hq
+        exact h q (by simp [flatten, hq])
+      simp [hasIrreversible, Plugin.hasIrreversible_eq_false p hp, ih hc]
+  | fork l r ihl ihr =>
+      have hl : ∀ q ∈ l.flatten, q.Exact := by
+        intro q hq
+        exact h q (by simp [flatten, hq])
+      have hr : ∀ q ∈ r.flatten, q.Exact := by
+        intro q hq
+        exact h q (by simp [flatten, hq])
+      simp [hasIrreversible, ihl hl, ihr hr]
+
+/-- 嵌套插件卸载：不可逆优先报告残差；否则走 exact revert。 -/
+def unload (t : NestedPlugin S) (s : S) : UnloadOutcome S :=
+  if t.hasIrreversible then
+    .irreversible s "nested plugin contains an irreversible effect"
+  else
+    match t.revert s with
+    | some s' => .restored s'
+    | none => .missing
+
+theorem exact_unload (t : NestedPlugin S)
+    (h : ∀ p ∈ t.flatten, p.Exact) (s : S) :
+    t.unload (t.apply s) = .restored s := by
+  have hany := t.hasIrreversible_eq_false h
+  simp [unload, hany, revert_exact t h s]
+
+theorem irreversible_not_restored (t : NestedPlugin S)
+    (h : t.hasIrreversible = true) (s : S) :
+    ∃ r, t.unload s = .irreversible s r := by
+  refine ⟨"nested plugin contains an irreversible effect", ?_⟩
+  simp [unload, h]
+
+end NestedPlugin
+
+/-! ## 嵌套生命周期：父不能在子还活着时 dispose -/
+
+inductive RuntimeTree (S : Type) where
+  | leaf (r : PluginRuntime S)
+  | node (r : PluginRuntime S) (left right : RuntimeTree S)
+
+namespace RuntimeTree
+
+def allDisposed : RuntimeTree S → Bool
+  | leaf r => decide (r.status = .disposed)
+  | node r l r' =>
+      decide (r.status = .disposed) && l.allDisposed && r'.allDisposed
+
+/-- 父 dispose 前，左右子树必须都已 disposed。 -/
+def dispose : RuntimeTree S → Option (RuntimeTree S)
+  | leaf r => (r.step .dispose).map RuntimeTree.leaf
+  | node r l r' =>
+      if l.allDisposed && r'.allDisposed then
+        (r.step .dispose).map (fun r'' => RuntimeTree.node r'' l r')
+      else none
+
+theorem dispose_blocked_by_active_left (r : PluginRuntime S)
+    (l r' : RuntimeTree S) (h : l.allDisposed = false) :
+    (RuntimeTree.node r l r').dispose = none := by
+  simp [dispose, h]
+
+theorem dispose_blocked_by_active_right (r : PluginRuntime S)
+    (l r' : RuntimeTree S) (h : r'.allDisposed = false) :
+    (RuntimeTree.node r l r').dispose = none := by
+  simp [dispose, h]
+
+end RuntimeTree
 
 end Harness.Plugin

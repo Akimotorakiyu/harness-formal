@@ -159,6 +159,53 @@ structure Handler (E P) where
 `LifecycleHooks` 把 start/stop/reload 各表示成一条 handler 链；`start_hook_block_short_circuits`
 说明 start hook 的 block 会短路。
 
+
+## 3.7 嵌套插件
+
+插件可以嵌套。`NestedPlugin` 用树表示：
+
+```lean
+inductive NestedPlugin (S)
+  | leaf (p : Plugin S)
+  | node (p : Plugin S) (child : NestedPlugin S)
+  | fork (left right : NestedPlugin S)
+```
+
+展平顺序：
+
+```text
+flatten(leaf p)      = [p]
+flatten(node p c)    = p :: flatten c
+flatten(fork l r)    = flatten l ++ flatten r
+```
+
+effect 链是展平后按顺序拼接：
+
+```lean
+effects(t) = t.flatten.flatMap (fun p => p.effects)
+```
+
+关键定理：
+
+- `NestedPlugin.effects_exact`：如果展平后的每个插件都是 exact，则嵌套树的所有 effect 都是 exact；
+- `NestedPlugin.revert_exact`：嵌套树的 `revert (apply s) = some s`；
+- `NestedPlugin.exact_unload`：嵌套树卸载返回 `restored`；
+- `NestedPlugin.irreversible_not_restored`：嵌套树含不可逆 effect 时只返回 `irreversible`；
+- `NestedPlugin.hasIrreversible_eq_false`：全 exact 的嵌套树没有不可逆 effect。
+
+生命周期顺序：
+
+```lean
+RuntimeTree.node r l r'
+```
+
+`RuntimeTree.dispose` 只有在左右子树都 `allDisposed` 时才允许父 dispose：
+
+- `dispose_blocked_by_active_left`：左子树还活着，父 dispose 返回 `none`；
+- `dispose_blocked_by_active_right`：右子树还活着，父 dispose 返回 `none`。
+
+这保证嵌套插件的卸载顺序是**子先父后**，而不是父先消失、子变孤儿。
+
 ## 4. 空间维度：requires / provides
 
 `Satisfies required provided := ∀ r ∈ required, r ∈ provided`。
