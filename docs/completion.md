@@ -52,7 +52,7 @@
 | 状态可达 | `reachable_pending` … `reachable_revoked` |
 | 并发组原子启动 | `startAll_some_all_running` |
 | 分叉合并 | `join_requires_all_branches`、`failed_branch_blocks_join`、`joinDone_join_status`、`join_some_of_ready`、`join_some_join_status`、`join_some_dag` |
-| 失败/重试 | `fail_enters_retry_or_failed`、`fail_requires_running`、`fail_failed_iff`、`fail_increments_attempts`、`fail_then_retry_attempts`、`fail_then_retry_running`、`WorkTask.failRetry`、`failRetry_status`、`failRetry_attempts`、`retry_requires_retrying`、`retry_enters_running`、`retry_preserves_attempts`、`retry_increments_epoch` |
+| 失败/重试 | `fail_enters_retry_or_failed`、`fail_requires_running`、`fail_failed_iff`、`fail_increments_attempts`、`fail_then_retry_attempts`、`fail_then_retry_running`、`WorkTask.failRetry`、`failRetry_status`、`failRetry_attempts`、`failRetry_failed_none`、`failRetry_succeeded_none`、`retry_requires_retrying`、`retry_enters_running`、`retry_preserves_attempts`、`retry_increments_epoch` |
 | 裁决 | `accept_requires_arbitrating`、`reject_after_accept_none` |
 
 ## 4. 资源竞态

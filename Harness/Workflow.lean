@@ -229,6 +229,17 @@ theorem failRetry_attempts (t t' : WorkTask)
           subst h
           exact fail_then_retry_attempts t t1 t2 hf hr
 
+
+theorem failRetry_failed_none (t : WorkTask) (h : t.status = .failed) :
+    t.failRetry = none := by
+  unfold WorkTask.failRetry
+  simp [WorkTask.step, h]
+
+theorem failRetry_succeeded_none (t : WorkTask) (h : t.status = .succeeded) :
+    t.failRetry = none := by
+  unfold WorkTask.failRetry
+  simp [WorkTask.step, h]
+
 theorem retry_increments_epoch (t t' : WorkTask)
     (h : t.step .retry = some t') : t'.epoch = t.epoch + 1 := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h
