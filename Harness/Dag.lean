@@ -201,6 +201,11 @@ theorem topoOrder_perm (d : Dag) (r : TaskId → Nat) :
   unfold topoOrder
   exact List.mergeSort_perm d.tasks _
 
+
+theorem topoOrder_length (d : Dag) (r : TaskId → Nat) :
+    (topoOrder d r).length = d.tasks.length :=
+  (topoOrder_perm d r).length_eq
+
 theorem topo_topoOrder (d : Dag) (r : TaskId → Nat) (hrank : rankedOn d r)
     (hclosed : ∀ a b, edge d a b → a ∈ d.tasks ∧ b ∈ d.tasks) :
     topo d (topoOrder d r) := by
