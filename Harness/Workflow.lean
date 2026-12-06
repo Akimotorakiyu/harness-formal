@@ -481,6 +481,27 @@ def Decision.step (d : Decision) (a : DecisionAction) : Option Decision :=
   | .revoke, .arbitrating => some { d with stage := .revoked, revision := d.revision + 1 }
   | _, _ => none
 
+
+theorem accept_increments_revision (d d' : Decision)
+    (h : d.step .accept = some d') : d'.revision = d.revision + 1 := by
+  cases hs : d.stage <;> simp [Decision.step, hs] at h
+  subst d'
+  rfl
+
+theorem reject_increments_revision (d d' : Decision)
+    (h : d.step .reject = some d') : d'.revision = d.revision + 1 := by
+  cases hs : d.stage <;> simp [Decision.step, hs] at h
+  · subst d'; rfl
+  · subst d'; rfl
+  · subst d'; rfl
+  · subst d'; rfl
+
+theorem revoke_increments_revision (d d' : Decision)
+    (h : d.step .revoke = some d') : d'.revision = d.revision + 1 := by
+  cases hs : d.stage <;> simp [Decision.step, hs] at h
+  · subst d'; rfl
+  · subst d'; rfl
+
 theorem accept_requires_arbitrating (d d' : Decision)
     (h : d.step .accept = some d') : d.stage = .arbitrating := by
   cases hs : d.stage <;> simp [Decision.step, hs] at h ⊢
