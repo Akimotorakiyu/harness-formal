@@ -391,4 +391,138 @@ theorem board_claimable_step (b : Board) (id : Nat) (a : AgentId) (t : OTask)
     ∃ b' : Board, boardStep b () (.claim id a) = some (b', ()) :=
   ⟨b.set id (t.claim a hc), board_claim_step b id a t ht hc⟩
 
+
+/-! ## Board 的最终终止与公平性 -/
+
+/-- 完成一个 ready 任务：claim 后直接标记 completed（对应 claim+complete 两步的结果）。 -/
+noncomputable def Board.finish (b : Board) (id : Nat) (a : AgentId) : Board :=
+  match b.task id with
+  | some t =>
+      if h : t.canClaim a then
+        b.set id { (t.claim a h) with state := .completed }
+      else b
+  | none => b
+
+theorem Board.finish_same (b : Board) (id : Nat) (a : AgentId) (t : OTask)
+    (ht : b.task id = some t) (h : t.canClaim a) :
+    (b.finish id a).task id = some { (t.claim a h) with state := .completed } := by
+  simp [Board.finish, ht, h, Board.set_same]
+
+theorem Board.finish_other (b : Board) (id other : Nat) (a : AgentId)
+    (hne : other ≠ id) : (b.finish id a).task other = b.task other := by
+  unfold Board.finish
+  cases ht : b.task id with
+  | none => simp
+  | some t =>
+      by_cases hc : t.canClaim a
+      · have hset := Board.set_other b id other { (t.claim a hc) with state := .completed } hne
+        simpa [hc] using hset
+      · simp [hc]
+
+theorem Board.finish_ids (b : Board) (id : Nat) (a : AgentId) :
+    (b.finish id a).ids = b.ids := by
+  unfold Board.finish
+  cases ht : b.task id with
+  | none => rfl
+  | some t =>
+      by_cases hc : t.canClaim a <;> simp [hc, Board.set]
+
+/-- 按给定顺序依次完成 `ids` 中的任务。 -/
+noncomputable def Board.schedule (b : Board) (a : AgentId) : List Nat → Board
+  | [] => b
+  | id :: rest => (b.finish id a).schedule a rest
+
+/-- 调度不碰不在列表中的任务。 -/
+theorem Board.schedule_preserves (b : Board) (a : AgentId) (ids : List Nat)
+    (id : Nat) (h : id ∉ ids) :
+    (b.schedule a ids).task id = b.task id := by
+  induction ids generalizing b with
+  | nil => rfl
+  | cons x xs ih =>
+      have hx : id ≠ x := by
+        intro hh
+        exact h (by simp [hh])
+      have hnotin : id ∉ xs := by
+        intro hh
+        exact h (by simp [hh])
+      change ((b.finish x a).schedule a xs).task id = b.task id
+      rw [ih (b := b.finish x a) hnotin]
+      exact Board.finish_other b x id a hx
+
+theorem Board.schedule_ids (b : Board) (a : AgentId) (ids : List Nat) :
+    (b.schedule a ids).ids = b.ids := by
+  induction ids generalizing b with
+  | nil => rfl
+  | cons x xs ih =>
+      simp [Board.schedule, Board.finish_ids, ih]
+
+/-- 只要初始任务可 claim，按顺序调度后每个任务都 completed。 -/
+theorem Board.schedule_completes (b : Board) (a : AgentId) (ids : List Nat)
+    (hnd : ids.Nodup)
+    (hready : ∀ id ∈ ids, ∃ t, b.task id = some t ∧ t.canClaim a) :
+    ∀ id ∈ ids, ∃ t, (b.schedule a ids).task id = some t ∧ t.state = .completed := by
+  induction ids generalizing b with
+  | nil => intro id hid; simp at hid
+  | cons x xs ih =>
+      intro id hid
+      rw [List.mem_cons] at hid
+      rcases hid with hEq | hid
+      · rw [hEq]
+        obtain ⟨t, ht, hc⟩ := hready x (by simp)
+        have hfinish : (b.finish x a).task x =
+            some { (t.claim a hc) with state := .completed } :=
+          Board.finish_same b x a t ht hc
+        have hnotin : x ∉ xs := (List.nodup_cons.mp hnd).1
+        have hpres := Board.schedule_preserves (b.finish x a) a xs x hnotin
+        refine ⟨{ (t.claim a hc) with state := .completed }, ?_, rfl⟩
+        change ((b.finish x a).schedule a xs).task x =
+          some { (t.claim a hc) with state := .completed }
+        rw [hpres, hfinish]
+      · have hnd' : xs.Nodup := (List.nodup_cons.mp hnd).2
+        have hready' : ∀ y ∈ xs, ∃ t, (b.finish x a).task y = some t ∧ t.canClaim a := by
+          intro y hy
+          obtain ⟨t, ht, hc⟩ := hready y (by simp [hy])
+          have hyx : y ≠ x := by
+            intro hyx
+            subst hyx
+            exact (List.nodup_cons.mp hnd).1 hy
+          refine ⟨t, ?_, hc⟩
+          rw [Board.finish_other b x y a hyx]
+          exact ht
+        exact ih (b := b.finish x a) hnd' hready' id hid
+
+/-- board 上的所有任务都 completed。 -/
+def Board.allCompleted (b : Board) : Bool :=
+  b.ids.all (fun id =>
+    match b.task id with
+    | some t => t.state == .completed
+    | none => false)
+
+/-- 公平性：调度完成后，`ids` 中的每个任务都 completed。 -/
+theorem Board.schedule_fair (b : Board) (a : AgentId)
+    (hnd : b.ids.Nodup)
+    (hready : ∀ id ∈ b.ids, ∃ t, b.task id = some t ∧ t.canClaim a) :
+    ∀ id ∈ b.ids, ∃ t, (b.schedule a b.ids).task id = some t ∧ t.state = .completed :=
+  Board.schedule_completes b a b.ids hnd hready
+
+/-- 最终终止：按公平顺序调度后，board 上所有任务 completed。 -/
+theorem Board.schedule_all_completed (b : Board) (a : AgentId)
+    (hnd : b.ids.Nodup)
+    (hready : ∀ id ∈ b.ids, ∃ t, b.task id = some t ∧ t.canClaim a) :
+    (b.schedule a b.ids).allCompleted = true := by
+  unfold Board.allCompleted
+  rw [Board.schedule_ids]
+  rw [List.all_eq_true]
+  intro id hid
+  obtain ⟨t, ht, hstate⟩ := Board.schedule_fair b a hnd hready id hid
+  simp [ht, hstate]
+
+/-- 最终终止的等价表述：存在一个调度结果，`ids` 中所有任务 completed。 -/
+theorem board_terminates (b : Board) (a : AgentId)
+    (hnd : b.ids.Nodup)
+    (hready : ∀ id ∈ b.ids, ∃ t, b.task id = some t ∧ t.canClaim a) :
+    ∃ b', (∀ id ∈ b.ids, ∃ t, b'.task id = some t ∧ t.state = .completed) ∧
+      b' = b.schedule a b.ids :=
+  ⟨b.schedule a b.ids, Board.schedule_fair b a hnd hready, rfl⟩
+
 end Harness.Unified

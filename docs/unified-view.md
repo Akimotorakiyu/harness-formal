@@ -151,6 +151,10 @@ run(item, S) =
   `board_progress`（未 halt + ready 任务可 claim ⇒ 存在可 claim 任务）、
   `board_progress_step`（存在一条 enabled 的 claim step）、
   `board_claimable_step`（可 claim ⇒ step 成功）。
+- board 终止与公平性：`Board.schedule` 按 `b.ids` 顺序执行
+  `finish`（claim + completed）；`Board.schedule_completes` / `Board.schedule_fair`
+  证明每个 id 最终 completed，`Board.schedule_all_completed` 给出全完成，
+  `board_terminates` 给出终止结果。
 - 底层领域证明仍在 `Harness/Framework.lean` 与 `Harness/Orchestration.lean`；
   具体系统仍在 `ThirdPartyAnalysis/` 与 `ThirdPartyAnalysis/Orchestration/`。
 
@@ -174,7 +178,11 @@ run(item, S) =
 - `boardSystem` 的 DAG/queue/gate/budget 仍由 `Task` 字段与
   `Harness/Orchestration.lean` 的组件表达。
 - 已证明**单步进展性 / deadlock freedom**：未 halt 且 ready 任务可 claim 时，存在 enabled
-  claim step；尚未证明最终终止或公平性（需要具体的 scheduler policy 与 well-founded measure）。
+  claim step。
+- 已证明**顺序公平调度的终止与公平性**：`Board.schedule` 按 `b.ids` 顺序完成每个任务；
+  前提是 `b.ids.Nodup`、初始任务都可 claim、board 在调度期间不新增任务。
+- 尚未证明：任意 `System.policy`（包括 `boardSystem.policy`）都会终止；动态 `spawn`
+  下的终止；对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
   仍是运行时问题。
 - 九个系统的产品形态、UI、持久化后端、网络协议不在此视角内。
