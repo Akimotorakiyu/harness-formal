@@ -125,4 +125,15 @@ theorem DynamicRun.low_label (a : AsyncSystem S C Cmd Cap)
   rw [DynamicRun.low_untouched a label h hi]
   exact hi
 
+
+theorem DynamicRun.append (a : AsyncSystem S C Cmd Cap)
+    (label : S → Label) {s s' s'' : AState S} {sched1 sched2 : List Nat}
+    (h1 : DynamicRun a label s sched1 s')
+    (h2 : DynamicRun a label s' sched2 s'') :
+    DynamicRun a label s (sched1 ++ sched2) s'' := by
+  induction h1 with
+  | nil => simpa using h2
+  | cons hlabel hstep hrest ih =>
+      exact DynamicRun.cons hlabel hstep (ih h2)
+
 end Harness.Security
