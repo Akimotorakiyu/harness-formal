@@ -235,6 +235,21 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
 - **handoff 有界**：历史转移取 `min cap history`，新 prompt 不进入历史预算。
 - **ack 不是完成**：`Journal.acked` 只表示 command 已提交；effect 必须发生在 commit 之后。
 
+### 3.1 进展性、终止与公平性
+
+`Harness/Unified.lean` 的 board 实例进一步证明调度层的活性性质：
+
+- **单步进展性**：未 halt 的 board 一定存在 ready 任务
+  （`board_not_halted_has_ready`）；若每个 ready 任务都有可 claim 的 agent，
+  则存在可 claim 任务（`board_progress`）和一条 enabled 的 claim step
+  （`board_progress_step`）。
+- **顺序公平调度**：`Board.schedule` 按 `b.ids` 顺序完成每个任务；
+  `Board.schedule_fair` 证明每个 id 最终 `completed`，`Board.schedule_all_completed`
+  给出全完成，`board_terminates` 给出终止结果。
+- **前提**：`b.ids.Nodup`、初始每个任务可 claim、封闭 board（调度期间不新增任务）。
+- **未证明**：任意 `System.policy` 都会终止；动态 `spawn` 下的终止；
+  对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。
+
 统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）见
 [orchestration-synthesis.md](orchestration-synthesis.md)；
 把单 agent 与编排统一成同一个递归 `System` 的视角见
@@ -325,13 +340,16 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
    （`GateAlgebra.ask_none_no_exec`、`deny_no_exec`）。
 8. **plan 只收紧**：`PlanAlgebra.plan_subset`。
 
-编排层再给出四条跨系统结论：
+编排层再给出五条跨系统结论：
 
 9. **开始受至少一层约束**：依赖、gate、预算、并发、租约不会同时失效。
 10. **完成必须可归属**：dispatch、assignee+run、epoch+token、provider turn 至少一种凭据。
 11. **取消/失败可回收**：requeue、poison-pill、blocker 解除、父停止级联。
 12. **ack ≠ 完成**：ack 只表示 intent 已提交；effect 在 commit 后，provider turn 完成
     可以早于 checkpoint 提交。
+13. **进展性不等于终止**：未 halt ⇒ 至少一条 claim step（`board_progress_step`）；
+    在顺序公平调度 + 封闭 board + 初始可 claim 下，所有任务最终 completed
+    （`board_terminates`）。任意 `System.policy` 的终止仍未证明。
 
 ---
 
@@ -382,6 +400,9 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - **不覆盖完整治理**：leader election、org chart 的传递闭包、三层预算结算、
   CAS label 冲突、plugin lifecycle 未建模。
 - **不覆盖 UI/CLI 协议**：四个系统的 Web/CLI 事件只保留编排决策所需的状态机。
+- **进展性/终止有前提**：单步 deadlock freedom 是 `board_progress_step`；顺序公平终止
+  需要 `Nodup`、初始任务可 claim、封闭 board。任意 `System.policy`、动态 `spawn`、
+  对抗性 scheduler 下的终止/公平性未证明。
 
 这些边界不影响结构定律，但意味着「证明通过」不等于「实现无漏洞」。实现正确性仍需要
 测试、审计和运行时验证。
@@ -429,4 +450,11 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | handoff 上界 | `Harness.Orchestration.handoff_history_le_cap` |
 | ack 已提交 | `Harness.Orchestration.commit_acked` |
 | effect 需提交 | `Harness.Orchestration.apply_effect_requires_commit` |
+| 未 halt ⇒ ready | `Harness.Unified.board_not_halted_has_ready` |
+| 可 claim 任务 | `Harness.Unified.board_progress` |
+| 单步 claim 进展 | `Harness.Unified.board_progress_step` |
+| 顺序调度完成 | `Harness.Unified.Board.schedule_completes` |
+| 公平性 | `Harness.Unified.Board.schedule_fair` |
+| 全完成 | `Harness.Unified.Board.schedule_all_completed` |
+| 终止结果 | `Harness.Unified.board_terminates` |
 EOF
