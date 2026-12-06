@@ -121,6 +121,17 @@ theorem fail_enters_retry_or_failed (t t' : WorkTask)
     simp
 
 /-- retry 只能从 retrying 发起，并推进 epoch。 -/
+
+theorem fail_requires_running (t t' : WorkTask)
+    (h : t.step .fail = some t') : t.status = .running := by
+  cases hs : t.status <;> simp [WorkTask.step, hs] at h ⊢
+
+theorem retry_enters_running (t t' : WorkTask)
+    (h : t.step .retry = some t') : t'.status = .running := by
+  cases hs : t.status <;> simp [WorkTask.step, hs] at h
+  subst t'
+  rfl
+
 theorem retry_requires_retrying (t t' : WorkTask)
     (h : t.step .retry = some t') : t.status = .retrying := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h ⊢
