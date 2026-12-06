@@ -91,4 +91,15 @@ theorem bisim_traceRefinesFrom {impl spec : System S C Cmd Cap}
   intro s₁ s₂ hr tr s₁' htr
   exact h.trace_left htr s₂ hr
 
+
+theorem bisim_traceRefinesFrom_both {impl spec : System S C Cmd Cap}
+    {R : S → S → Prop} (h : Bisim impl spec R) :
+    TraceRefinesFrom impl spec R ∧
+      TraceRefinesFrom spec impl (fun a b => R b a) := by
+  constructor
+  · exact bisim_traceRefinesFrom h
+  · intro s₂ s₁ hr tr s₂' htr
+    obtain ⟨s₁', h₁, _⟩ := h.trace_right_rel htr s₁ hr
+    exact ⟨s₁', h₁⟩
+
 end Harness.Implementation
