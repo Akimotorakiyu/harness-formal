@@ -252,8 +252,31 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
   证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed；它的 `commit` 恒等，
   事件追加仍由 `boardSystem` 的 `boardCommit` 负责。
 - **前提**：`b.ids.Nodup`、初始每个任务可 claim、封闭 board（调度期间不新增任务）。
-- **未证明**：任意 `System.policy` 都会终止；动态 `spawn` 下的终止；
+- **未证明**：任意 `System.policy` 都会终止；无界动态 `spawn` 下的终止；
   对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。
+
+### 3.2 扩展证明：ranking、公平、DAG、事件与并发
+
+这些是 `Harness/Progress.lean`、`Harness/Dag.lean`、`Harness/Refinement.lean`、
+`Harness/Concurrency.lean`、`Harness/Implementation.lean` 中新增的定理：
+
+- **通用 ranking 终止**：`run_terminates_of_rank`。若每个未 halt 的 tick 都让
+  `μ : S → Nat` 严格下降，则 `System.run k s` 在 `k ≤ μ s + 1` 内到达 halt 或 stuck。
+- **公平性**：`fair_run_fair`。`fairSystem` 的 run 完成后，初始 `pending` 中每个 id
+  都 `completed`，即顺序公平调度不饿死任务。
+- **有限深度 spawn**：`spawnRun` 的深度是显式 fuel；`spawnRun_length_pos` 证明每个深度
+  的结果非空，结构递归保证有限深度内终止。
+- **DAG 环检测**：`Dag.ranked_acyclic`、`Dag.cycle_no_rank`；`Dag.topo_acyclic` 证明
+  有拓扑序证书的 DAG 无环。空 DAG 的拓扑序由 `Dag.empty_topo` 给出。
+- **事件级 finish**：`finishWithEvents_events` 证明 `finish` 追加
+  `claimed` + `completed` 两条事件；`finishWithEvents_task` 证明任务投影不变。
+- **fair → board 细化**：`fair_tick_refines_boardSteps` 把 fair tick 分解为 board 的
+  claim + complete 两步；`board_claim_refines_task` 等把 board 操作投影到 Task。
+- **取消/超时**：`cancelled_tick_none` 证明取消命令使 tick 停住；
+  `old_worker_cannot_complete_after_expire` 证明超时后旧 worker 被 epoch 围栏拒绝；
+  `concurrent_claim_exclusive` 证明并发 claim 互斥。
+- **实现 refinement 接口**：`Refines` 的自反/传递，`machine_refines_system`
+  把 `Machine.run` 接到 `machineToSystem.run`；不抽取 Rust/TS 代码。
 
 统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）见
 [orchestration-synthesis.md](orchestration-synthesis.md)；
@@ -470,11 +493,18 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - **不覆盖 UI/CLI 协议**：四个系统的 Web/CLI 事件只保留编排决策所需的状态机。
 - **进展性/终止有前提**：单步 deadlock freedom 是 `board_progress_step`；顺序公平终止
   需要 `Nodup`、初始任务可 claim、封闭 board。`fairSystem` 是显式 state-dependent
-  公平策略，`fair_run_terminates` 只证这一个策略；任意 `System.policy`、动态 `spawn`、
+  公平策略，`fair_run_terminates` 只证这一个策略；任意 `System.policy`、无界动态 `spawn`、
   对抗性 scheduler 下的终止/公平性未证明。
+- **DAG 拓扑序存在性未证**：`Dag.topo` 是拓扑序证书，`topo_acyclic` 证明证书 ⇒ 无环；
+  但任意有限无环 DAG 都存在拓扑序这一存在性定理尚未给出，只有空 DAG 的具体例子。
+- **spawn 只证有限深度**：`spawnRun` 的深度参数是显式 fuel；无界递归 spawn 的终止未证。
+- **并发只覆盖所有权/取消/超时**：`concurrent_claim_exclusive` 是 claim 互斥；
+  完整并发交错、取消时序、超时竞态与活性仍未建模。
 - **线性凭证已建模但未强制**：`Harness/Linear.lean` 证明 `LinearCap` 不复制、不二次消费，
   并把 `Task` 的 `epoch + token` 接到凭证上；`System.Cap` 仍是任意类型，尚未要求所有
   `System` 实例必须使用 `LinearCap`。
+- **实现 refinement 只是接口**：`Refines`、`machine_refines_system` 是模型内关系；
+  Rust/TS 实现到 Lean 的抽取/验证未做。
 
 这些边界不影响结构定律，但意味着「证明通过」不等于「实现无漏洞」。实现正确性仍需要
 测试、审计和运行时验证。
@@ -525,6 +555,17 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | 线性凭证 issue | `Harness.Linear.issue_twice_none` |
 | 线性凭证 consume | `Harness.Linear.consume_twice_none` |
 | claim 阻塞他人 | `Harness.Linear.claim_blocks_other` |
+| ranking 终止 | `Harness.Progress.run_terminates_of_rank` |
+| 公平 run | `Harness.Progress.fair_run_fair` |
+| 有限深度 spawn | `Harness.Progress.spawnRun_length_pos` |
+| DAG 拓扑序 ⇒ 无环 | `Harness.Dag.topo_acyclic` |
+| DAG 环 ⇒ 无 ranking | `Harness.Dag.cycle_no_rank` |
+| finish 事件级 | `Harness.Refinement.finishWithEvents_events` |
+| fair → board 细化 | `Harness.Refinement.fair_tick_refines_boardSteps` |
+| board → Task 细化 | `Harness.Refinement.board_claim_refines_task` |
+| 取消后停住 | `Harness.Concurrency.cancelled_tick_none` |
+| 超时 epoch 围栏 | `Harness.Concurrency.old_worker_cannot_complete_after_expire` |
+| 实现 refinement | `Harness.Implementation.machine_refines_system` |
 
 编排层：
 

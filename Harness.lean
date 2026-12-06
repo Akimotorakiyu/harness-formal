@@ -2,6 +2,11 @@ import Harness.Framework
 import Harness.Orchestration
 import Harness.Unified
 import Harness.Linear
+import Harness.Concurrency
+import Harness.Implementation
+import Harness.Refinement
+import Harness.Dag
+import Harness.Progress
 import ThirdPartyAnalysis.FreeHand
 import ThirdPartyAnalysis.Pi
 import ThirdPartyAnalysis.Dsh

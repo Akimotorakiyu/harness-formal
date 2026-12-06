@@ -167,6 +167,12 @@ run(item, S) =
   `issue_twice_none`、`consume_twice_none`、`issue_consume_roundtrip`；
   `taskCap_claim` / `taskCap_complete_none` 把 `Task` 的 `epoch + token` 接成凭证，
   `claim_blocks_other` 证明 claim 后另一个 agent 不能再 claim。
+- **扩展证明**：`Harness/Progress.lean` 的 `run_terminates_of_rank`（ranking 终止）、
+  `fair_run_fair`（顺序公平）、`spawnRun`（有限深度递归）；`Harness/Dag.lean` 的
+  `topo_acyclic` / `cycle_no_rank`；`Harness/Refinement.lean` 的
+  `finishWithEvents_events`、`fair_tick_refines_boardSteps`、`board_claim_refines_task`；
+  `Harness/Concurrency.lean` 的取消/超时围栏；`Harness/Implementation.lean` 的
+  `machine_refines_system`。
 - 底层领域证明仍在 `Harness/Framework.lean` 与 `Harness/Orchestration.lean`；
   具体系统仍在 `ThirdPartyAnalysis/` 与 `ThirdPartyAnalysis/Orchestration/`。
 
@@ -195,8 +201,9 @@ run(item, S) =
   前提是 `b.ids.Nodup`、初始任务都可 claim、board 在调度期间不新增任务。
 - 已证明 **`fairSystem` 的 `System.run` 终止**：显式 pending 列表 + 顺序公平策略下，
   `fair_run_terminates` 给出全完成。
-- 尚未证明：任意 `System.policy`（包括 `boardSystem.policy`）都会终止；动态 `spawn`
-  下的终止；对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。
+- 尚未证明：任意 `System.policy`（包括 `boardSystem.policy`）都会终止；无界动态 `spawn`
+  下的终止；对抗性 scheduler 下的公平性；跨层递归 `run` 的终止；任意有限无环 DAG 的
+  拓扑序存在性；完整并发交错与取消/超时竞态。
 - 线性凭证已建模在 `Harness/Linear.lean`，但 `System.Cap` 仍是任意类型；
   尚未强制所有 `System` 实例必须使用 `LinearCap`。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
