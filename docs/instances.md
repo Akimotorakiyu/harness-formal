@@ -1,0 +1,271 @@
+# 实例映射与定理索引
+
+本文件说明五个 harness 如何接入 `Harness/Framework.lean`。每个 `Instances/` 文件保留
+领域证明；`Adapters/` 只做类型映射和契约实例化。
+
+---
+
+## 1. FreeHand
+
+**领域证明**：`Harness/Instances/FreeHand.lean`  
+**适配层**：`Harness/Adapters/FreeHand.lean`  
+**接入组件**：`Lens`、`MonotoneStep`
+
+### Lens
+
+```lean
+def contextLens : Harness.Lens FreeHand.State FreeHand.Transcript
+```
+
+- `get s = s.items`
+- `put s t = { s with items := t }`
+- 两条 lens 律均由 `rfl` 成立。
+
+对应 FreeHand 的机制：模型编辑 `transcript.json`，`load_transcript_if_edited` 采用其内容。
+适配层不证明「模型一定编辑」；它证明「一旦采用，写回律成立」。
+
+### MonotoneStep
+
+```lean
+def monotone (cfg) (elapsed) : Harness.MonotoneStep FreeHand.State FreeHand.Reply
+```
+
+字段来自 FreeHand 已有定理：
+
+- `turn_mono := FreeHand.step_turn_ge`
+- `turn_le := FreeHand.step_turn_le`
+- `cost_mono := FreeHand.step_cost_ge`
+
+框架定理的直接实例：
+
+- `FreeHandFramework.fuel_turn_bound` ← `Harness.MonotoneStep.run_turn_le`
+- `FreeHandFramework.fuel_cost_monotone` ← `Harness.MonotoneStep.run_cost_ge`
+
+### 领域定理（保留在 Instances）
+
+- `FreeHand.applyEdit_take` / `applyEdit_drop`：模型编辑前缀 + 框架尾部。
+- `FreeHand.tokens_prune_le`：裁剪不增 token。
+- `FreeHand.step_done` / `run_halted`：终止条件。
+- `FreeHand.step_over_turns_eq` / `step_over_cost_eq`：预算停止。
+
+---
+
+## 2. Pi
+
+**领域证明**：`Harness/Instances/Pi.lean`  
+**适配层**：`Harness/Adapters/Pi.lean`  
+**接入组件**：`Lens`
+
+### Lens
+
+```lean
+def branchLens : Harness.Lens Pi.Session (List Pi.Entry)
+```
+
+- `get s = s.active`
+- `put s b = { s with active := b }`
+- lens 律由 `rfl`。
+
+框架检查：
+
+- `PiFramework.branch_get_put`
+- `PiFramework.branch_put_get`
+- `PiFramework.switch_preserves_store`：写回视图不改变 store。
+
+Pi 的关键约束不是 lens 律，而是 **store 不可变**；因此适配层额外证明 `put` 只改
+`active`，`store` 保持。领域定理 `Pi.compact_preserves_store`、`Pi.compaction_batch_whole`
+仍在 `Instances/`。
+
+### 领域定理（保留在 Instances）
+
+- `Pi.chain_append`：追加保持分支链。
+- `Pi.compaction_kept_eq`：压缩投影 = 摘要 + `drop firstKept`。
+- `Pi.compaction_batch_whole`：压缩不拆工具批次。
+- `Pi.follow_requires_idle`、`Pi.steering_takes_priority`、`Pi.next_total_le`：队列顺序。
+- `Pi.apply_diff`：系统提示词 section 的 diff/apply 精确复原。
+
+---
+
+## 3. DeepSeek Harness
+
+**领域证明**：`Harness/Instances/Dsh.lean`  
+**适配层**：`Harness/Adapters/Dsh.lean`  
+**接入组件**：`LogAlgebra`、`RegistryAlgebra`
+
+### LogAlgebra
+
+```lean
+def logAlgebra : Harness.LogAlgebra DSH.Event DSH.Msg
+```
+
+字段：
+
+- `toMsg := DSH.toMsg`
+- `derive := DSH.derive`
+- `derive_nil` 由 `rfl`
+- `derive_none` / `derive_some` 由 `DSH.derive` 的定义化简。
+
+框架定理直接给出：
+
+- `DshFramework.append_via_framework` ← `Harness.LogAlgebra.derive_append`
+- `DshFramework.witness_via_framework` ← `Harness.LogAlgebra.derive_witness`
+- `DshFramework.projected_via_framework` ← `Harness.LogAlgebra.derive_projected`
+
+### RegistryAlgebra
+
+```lean
+def registryAlgebra : Harness.RegistryAlgebra DSH.Reg
+```
+
+字段来自 DSH 已有定理：
+
+- `mount := DSH.mount`
+- `unmount := DSH.unmount`
+- `mount_append := DSH.mount_append`
+- `unmount_append := DSH.unmount_append`
+- `unmount_clean := DSH.unmount_of_clean`
+- `lifo := DSH.lifo_dispose`
+
+框架定理：
+
+- `DshFramework.lifo_via_framework` ← `registryAlgebra.lifo`
+
+### 领域定理（保留在 Instances）
+
+- `DSH.unmount_mount_self`：挂载自己的注册后立即卸载回到原状。
+- `DSH.unmount_comm`：不同 owner 的卸载交换。
+- `DSH.visible_other_register` / `own_registration_gone_after_dispose`：scope 隔离。
+- `DSH.derive_projected`：压缩只丢前缀、摘要必须被记录。
+- `DSH.closeTurn_none`：有欠账时 turn 不能关闭。
+
+---
+
+## 4. OpenAI Codex
+
+**领域证明**：`Harness/Instances/Codex.lean`  
+**适配层**：`Harness/Adapters/Codex.lean`  
+**接入组件**：`GateAlgebra`
+
+### Safety → Gate
+
+```lean
+def safetyToCheck : Codex.Safety → Harness.Check
+```
+
+- `autoApprove → allow`
+- `askUser → ask`
+- `reject → deny`
+
+`gateAlgebra` 用 `Codex.Safety` 作为 `C`、`Harness.BrokerDecision Unit` 作为 `B`：
+
+- `deny := .reject ""`
+- `ask := .askUser`
+- `run := runSafety`，内部调用 `Harness.gateRun`。
+
+框架检查：
+
+- `CodexFramework.reject_maps_deny`
+- `CodexFramework.ask_maps_ask`
+- `CodexFramework.auto_maps_allow`
+- `CodexFramework.gateAlgebra` 的五个字段
+- `CodexFramework.deny_wins_maps` ← `Codex.compound_forbidden`
+
+Codex 的补丁安全是 `assessPatch`；适配层证明它映射到 gate 的三种同步判定，从而
+`deny`/`ask`/`allow` 的框架定律适用。
+
+### 领域定理（保留在 Instances）
+
+- `Codex.eval_forbidden` / `compound_forbidden`：deny-wins。
+- `Codex.eval_all_allow`：全部 allow 才 allow。
+- `Codex.promptAllowed` 系列：Never/OnRequest/Granular。
+- `Codex.dangerous_not_never_prompts`：危险命令至少 prompt。
+- `Codex.read_only_denies_write` / `workspace_write_requires_root`：sandbox。
+- `Codex.assessPatch` 系列：空补丁、UnlessTrusted、Never、Granular。
+- `Codex.assemble_total_le`：AGENTS.md 预算。
+
+---
+
+## 5. ZCode
+
+**领域证明**：`Harness/Instances/ZCode.lean`  
+**适配层**：`Harness/Adapters/ZCode.lean`  
+**接入组件**：`GateAlgebra`、`PlanAlgebra`
+
+### GateAlgebra
+
+ZCode 的 `Check`/`BrokerDecision`/`Execution` 与框架不同类型，因此适配层做映射：
+
+```lean
+def toHarnessExec (e : ZCode.Execution) : Harness.Execution ZCode.Invocation
+def run (c) (b) (i) := toHarnessExec (ZCode.runTool c b i)
+```
+
+`gateAlgebra` 用 `run` 作为 `run`，五个字段来自 ZCode 已有定理：
+
+- `deny_no_exec := ZCode.sync_deny_never_executes`
+- `ask_none_no_exec := ZCode.ask_without_broker_fails_closed`
+- `broker_deny_no_exec := ZCode.broker_deny_does_not_execute`
+- `modify_executes := ZCode.broker_modify_executes`
+- `modify_input := ZCode.broker_modify_replaces_input`
+
+### PlanAlgebra
+
+```lean
+def planAlgebra : Harness.PlanAlgebra ZCode.Mode ZCode.ToolClass
+```
+
+- `allows := ZCode.modeAllows`
+- `plan := .plan`
+- `plan_subset := ZCode.plan_not_wider`
+
+框架定理：
+
+- `ZCodeFramework.plan_subset_instance` ← `planAlgebra.plan_subset`
+
+### 领域定理（保留在 Instances）
+
+- `ZCode.deny_if_any` / `ask_if_any` / `allow_requires_all`：per-invocation 求值。
+- `ZCode.compound_partial_still_asks`：部分覆盖仍 ask。
+- `ZCode.compound_all_covered_allows`：全部覆盖才 allow。
+- `ZCode.unsafe_prefix_never_covers` / `unsafe_exact_covers`：AST fallback。
+- `ZCode.ask_without_broker_fails_closed`：fail closed。
+- `ZCode.broker_modify_replaces_input`：modify 是完整替换。
+- `ZCode.plan_not_wider`：plan 只收紧。
+
+---
+
+## 6. 框架组件 ↔ 实例总表
+
+| 框架组件 | FreeHand | Pi | DSH | Codex | ZCode |
+|---|---|---|---|---|---|
+| `Lens` | ✅ `contextLens` | ✅ `branchLens` | — | — | — |
+| `Machine` | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 |
+| `MonotoneStep` | ✅ `monotone` | — | — | — | — |
+| `LogAlgebra` | — | — | ✅ `logAlgebra` | — | — |
+| `RegistryAlgebra` | — | — | ✅ `registryAlgebra` | — | — |
+| `GateAlgebra` | — | — | — | ✅ `gateAlgebra` | ✅ `gateAlgebra` |
+| `PlanAlgebra` | — | — | — | — | ✅ `planAlgebra` |
+
+「回路抽象」表示该 harness 的 loop 可以用 `Machine` 描述，但适配层没有为它单独建一个
+record；它的领域 loop 证明仍在 `Instances/`。
+
+---
+
+## 7. 复现
+
+```bash
+lake build
+```
+
+然后可以单独检查：
+
+```lean
+#check FreeHandFramework.fuel_turn_bound
+#check PiFramework.branch_get_put
+#check DshFramework.witness_via_framework
+#check CodexFramework.gateAlgebra
+#check ZCodeFramework.plan_subset_instance
+```
+
+所有适配层定理均无 `sorry`；领域证明保留原有结构。
+EOF

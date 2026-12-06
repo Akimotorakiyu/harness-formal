@@ -1,0 +1,312 @@
+# Agent Harness 框架总纲
+
+## 0. 这份文档回答什么
+
+调研的五个 harness 各自强调不同的东西：
+
+- FreeHand：把决定交给模型，上下文由模型自己编辑。
+- Pi：极简、可扩展的 harness，会话是树，上下文是活动分支投影。
+- DeepSeek Harness：everything is a plugin，事件日志是唯一事实来源。
+- Codex：模型提出动作，harness 用 execpolicy + sandbox + approval 裁决。
+- ZCode：per-invocation 的 Bash 权限、异步 permission broker、plan mode。
+
+它们不是五个互不相干的实现。把它们放在一起，可以看到同一个反馈回路的五个参数选择。
+本文给出这个共同框架，以及每个组件在 Lean 中证明的定律。
+
+框架不声称「所有 harness 都一样」。它声称：**每个 harness 都可以通过七个接口接入同一个
+契约，并保留自己最关键的领域不变量。**
+
+---
+
+## 1. 基本回路
+
+一个 harness 可以写成：
+
+$$
+s_{n+1} = \delta\bigl(s_n,\ \pi(\mathrm{get}(\mathrm{adopt}(s_n)))\bigr)
+$$
+
+- `S`：状态，harness 的事实来源。
+- `C`：模型可见上下文。
+- `A`：模型可发出的动作。
+- `adopt : S → S`：把外部（模型可写介质、持久化、另一进程）的变化并回状态。
+- `get : S → C`：投影。
+- `π : C → A`：策略，通常是模型。
+- `δ : S × A → S`：执行动作并更新状态。
+- `halt : S × A → Bool`：终止。
+
+Lean 中对应 `Harness.Machine`：
+
+```lean
+structure Machine (S C A : Type) where
+  view : S → C
+  adopt : S → S
+  policy : C → A
+  step : S → A → S
+  halt : S → A → Bool
+```
+
+回路：
+
+```lean
+def Machine.tick (m) (s) : S × A :=
+  let s := m.adopt s
+  let a := m.policy (m.view s)
+  (m.step s a, a)
+
+def Machine.run (m) : Nat → S → S
+  | 0, s => s
+  | n+1, s =>
+      let p := m.tick s
+      if m.halt p.1 p.2 then p.1 else m.run n p.1
+```
+
+已证明：
+
+- `Machine.run_zero`
+- `Machine.run_succ`
+- `Machine.run_halted`：一步 halt 后，后续 fuel 不再改变状态。
+
+这个回路只描述「什么时候算完」。它不规定上下文归谁、历史是否可变、动作如何被批准——
+这些由下面六个组件分别承担。
+
+---
+
+## 2. 七个组件
+
+### 2.1 Lens：上下文所有权
+
+```lean
+structure Lens (S C : Type) where
+  get : S → C
+  put : S → C → S
+  get_put : ∀ s c, get (put s c) = c
+  put_get : ∀ s, put s (get s) = s
+```
+
+两条定律：
+
+- 写入的值就是下一次读到的值。
+- 把读到的值原样写回不改变状态。
+
+**所有权差异不改变 lens 律，只改变谁有权调用 `put`：**
+
+- FreeHand：模型通过写 `transcript.json` 间接拥有 `put`。
+- Pi：只有 harness 的 compaction/branch 操作调用 `put`；模型只有 `get`。
+- DSH：`put` 只能通过「被记录的 event」发生；任意改写不是合法状态转移。
+
+Lens 律本身很弱，但它把「上下文是状态的一个视图」这件事固定下来；其余定律都建立在
+这个视图之上。
+
+### 2.2 Machine：回路与终止
+
+上面已给出。关键定理是 `run_halted`：一旦当前 tick 的 `halt` 为真，额外 fuel 不会
+改变状态。这是所有「停止是吸收态」证明的共同形式。
+
+### 2.3 MonotoneStep：轮次与成本
+
+```lean
+structure MonotoneStep (S A : Type) where
+  step : S → A → S
+  turn : S → Nat
+  cost : S → Nat
+  turn_mono : ∀ s a, turn s ≤ turn (step s a)
+  turn_le : ∀ s a, turn (step s a) ≤ turn s + 1
+  cost_mono : ∀ s a, cost s ≤ cost (step s a)
+```
+
+证明：
+
+- `run_turn_le`：`n` 步后 `turn ≤ turn s + n`。
+- `run_cost_ge`：成本不会倒退。
+
+`turn_le` 是上界所需的关键假设；只有 `turn_mono` 不足以证明 fuel 上界（每步可能跳多轮）。
+
+### 2.4 LogAlgebra：事件日志投影
+
+```lean
+structure LogAlgebra (E M : Type) where
+  toMsg : E → Option M
+  derive : List E → List M
+  derive_nil : derive [] = []
+  derive_none : ∀ e es, toMsg e = none → derive (e :: es) = derive es
+  derive_some : ∀ e es m, toMsg e = some m → derive (e :: es) = m :: derive es
+```
+
+已证明：
+
+- `derive_append`：投影对追加同态。
+- `derive_invisible`：不可见事件不改变历史。
+- `derive_visible`：可见事件恰好在尾部追加一条消息。
+- `derive_witness`：**model-visible means logged**——投影里的每条消息都有日志事件作为见证。
+- `derive_projected`：压缩投影 = 被记录的摘要消息 + 保留段的投影。
+
+这是 DSH 的核心；Pi 的树投影和 FreeHand 的可编辑 transcript 可以看作不同的 `derive`
+实现，但只有 DSH 把「每条可见消息都有日志见证」作为硬约束。
+
+### 2.5 RegistryAlgebra：可逆插件
+
+```lean
+structure RegistryAlgebra (R : Type) where
+  owner : R → Nat
+  mount : List R → List R → List R
+  unmount : Nat → List R → List R
+  mount_append : ...
+  unmount_append : ...
+  unmount_clean : ...
+  lifo : ...
+```
+
+`lifo` 说：先挂 p、再挂 q，然后按 q、p 的顺序卸载，回到挂载前的 base。
+
+这是 DSH/Cordis 的核心：注册是 effect，卸载只回收自己的那层，插件之间不互相污染。
+
+### 2.6 GateAlgebra：执行门控
+
+```lean
+structure GateAlgebra (C B I : Type) where
+  deny : C
+  ask : C
+  brokerDeny : B
+  modify : I → B
+  run : C → Option B → I → Execution I
+  deny_no_exec : ...
+  ask_none_no_exec : ...
+  broker_deny_no_exec : ...
+  modify_executes : ...
+  modify_input : ...
+```
+
+已证明的规范实现 `Harness.gateAlgebra`：
+
+- 同步 `deny` 永不执行；
+- `ask` 没有 broker 时 fail closed；
+- broker `deny`/`escalate` 不执行；
+- `modify` 用替换后的完整输入执行；
+- 同步 `allow` 不经过 broker。
+
+Codex 用 `Safety` 接入：`autoApprove → allow`、`askUser → ask`、`reject → deny`。
+ZCode 用 `Check`/`BrokerDecision` 接入：`runTool` 直接满足契约。
+
+### 2.7 PlanAlgebra：模式单调
+
+```lean
+structure PlanAlgebra (Mode Tool : Type) where
+  allows : Mode → Tool → Bool
+  plan : Mode
+  plan_subset : ∀ m t, allows plan t = true → allows m t = true
+```
+
+ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任何原模式都允许 `t`。
+这保证「进入 plan 只收紧，不放松」。
+
+---
+
+## 3. 设计空间：五个实例的差异
+
+把五个 harness 放在同一张表里：
+
+| 轴 | FreeHand | Pi | DSH | Codex | ZCode |
+|---|---|---|---|---|---|
+| 事实来源 | 可变 transcript | append-only session tree | append-only event log | rollout + config | session + project rules |
+| 模型可见上下文 | transcript 本身 | 活动分支投影 | 日志投影 | 请求装配 | 请求装配 |
+| 谁拥有 `put` | 模型（经文件） | harness | harness（只能经 event） | harness | harness |
+| 动作空间 | 一个 bash | 工具注册表 | 工具/事件管线 | 命令/补丁 | 命令/补丁 |
+| 执行门控 | 无 | 无/扩展 | 工具管线 | execpolicy + sandbox + approval | AST + per-invocation + broker |
+| 终止 | 无工具/预算 | 无工具/队列空 | 无欠账 | 请求完成 | 请求完成 |
+| 框架接入 | Lens + Monotone | Lens | Log + Registry | Gate | Gate + Plan |
+
+三种「上下文所有权」的对照：
+
+- **FreeHand**：`get ≈ id`，复杂度在 `adopt`（模型可改写状态）。
+- **Pi**：`adopt = id`（历史不可变），复杂度在 `get`（树投影 + 压缩）。
+- **DSH**：`adopt = id`，`get = derive log`，复杂度在 `δ`（可逆插件树）。
+
+Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
+
+```
+δ(s, a) = if guard(s, a) = allow then execute(s, a) else reject(s, a)
+```
+
+- Codex：`guard = execpolicy × sandbox × approval`，决策单位是整条命令，deny-wins。
+- ZCode：`guard` 先按 AST 提取 required invocation，再 per-invocation 求值；
+  `allow` 要求全部覆盖，`deny`/`ask` 任一命中；`ask` 进入 broker，可 `modify` 输入。
+
+---
+
+## 4. 组合起来的推论
+
+把这些组件组合，可以得到几条跨 harness 的结论：
+
+1. **终止是局部的**：只要单步 `halt` 为真，`run` 不再继续（`Machine.run_halted`）。
+   它不依赖上下文/日志/门控的实现。
+2. **fuel 上界只需要 `turn_le`**：无论每步做了什么，轮次不会超过 `turn s + n`
+   （`MonotoneStep.run_turn_le`）。
+3. **成本单调只需要 `cost_mono`**：取消、重试、压缩都不能让累计成本倒退
+   （`MonotoneStep.run_cost_ge`）。
+4. **日志投影是可组合的**：`derive` 对追加同态（`derive_append`），因此「先写日志再读」
+   与「分两段读」一致；不可见事件可以任意插入（`derive_invisible`）。
+5. **见证律排除隐藏改写**：如果一条消息出现在模型历史里，就一定有日志事件对应
+   （`derive_witness`）；压缩只能插入一条被记录的摘要（`derive_projected`）。
+6. **插件卸载是局部的**：LIFO 卸载只回收自己的注册（`RegistryAlgebra.lifo`）。
+7. **门控失败关闭**：没有 broker 的 `ask` 不执行；同步 `deny` 不能被 broker 推翻
+   （`GateAlgebra.ask_none_no_exec`、`deny_no_exec`）。
+8. **plan 只收紧**：`PlanAlgebra.plan_subset`。
+
+---
+
+## 5. 如何接入一个新 harness
+
+1. **定义状态/上下文/动作**，给出 `Machine`（或 `Lens` + `MonotoneStep`）。
+2. **如果上下文是投影**，给出 `LogAlgebra`；证明 `derive` 的三条方程。
+3. **如果注册可逆**，给出 `RegistryAlgebra`；证明 `mount/unmount/lifo`。
+4. **如果有执行门控**，给出 `GateAlgebra`；证明 deny/ask/broker/modify 五条。
+5. **如果有模式**，给出 `PlanAlgebra`；证明 `plan_subset`。
+6. **领域定理**仍放在 `Instances/`；适配层只做类型映射。
+
+完成标准：`lake build` 通过，且新增适配层不引入 `sorry`/`axiom`。
+
+---
+
+## 6. 证明边界
+
+- **不形式化真实运行时**：Rust/TypeScript 调度、异步 fiber、syscall、网络、SQLite 持久化。
+- **不形式化提示词文本**：prompt 内容属于配置/产品，不属于结构定律。
+- **不形式化模型行为**：策略 `π` 是黑箱；我们只证明「给定策略，harness 的边界成立」。
+- **不证明性能/基准结论**：Bitter Lesson、成本优势、分数领先都是经验结论。
+- **抽象选择**：
+  - FreeHand 的 token = 字符数替身；
+  - Pi 的 `Step.toolBatch` 把工具调用/结果视为原子；
+  - DSH 的 `Event`/`Msg` 是简化词汇；
+  - Codex 的 sandbox 是路径/策略模型，不是 Seatbelt/bubblewrap；
+  - ZCode 的 `Invocation` 是 token 列表，不是真实 `unbash` AST。
+- **未覆盖**：并发竞态、取消时序、超时活性、真实权限规则表、Fig registry、TUI 协议、
+  子 agent mailbox、动态 workflow。
+
+这些边界不影响结构定律，但意味着「证明通过」不等于「实现无漏洞」。实现正确性仍需要
+测试、审计和运行时验证。
+
+---
+
+## 7. 定理索引
+
+| 主题 | Lean 定理 |
+|---|---|
+| lens 读回 | `Harness.Lens.get_put'` |
+| lens 原样写回 | `Harness.Lens.put_get'` |
+| 回路零步 | `Harness.Machine.run_zero` |
+| 回路一步 | `Harness.Machine.run_succ` |
+| halt 吸收 | `Harness.Machine.run_halted` |
+| fuel 轮次上界 | `Harness.MonotoneStep.run_turn_le` |
+| 成本单调 | `Harness.MonotoneStep.run_cost_ge` |
+| 投影同态 | `Harness.LogAlgebra.derive_append` |
+| 不可见事件 | `Harness.LogAlgebra.derive_invisible` |
+| 可见事件追加 | `Harness.LogAlgebra.derive_visible` |
+| 见证律 | `Harness.LogAlgebra.derive_witness` |
+| 压缩投影 | `Harness.LogAlgebra.derive_projected` |
+| 注册 LIFO | `Harness.RegistryAlgebra.lifo` |
+| gate deny | `Harness.gateRun_deny_no_exec` |
+| gate ask fail closed | `Harness.gateRun_ask_none_no_exec` |
+| gate modify | `Harness.gateRun_modify_input` |
+| plan 子集 | `Harness.PlanAlgebra.plan_subset` |
+EOF

@@ -1,0 +1,96 @@
+# Harness Formal
+
+五种 coding-agent harness 的共同框架，以及它们在 Lean 4 中的实例证明。
+
+调研对象：
+
+- [microsoft/FreeHand](https://github.com/microsoft/FreeHand)
+- [earendil-works/pi](https://github.com/earendil-works/pi)
+- [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
+- [openai/codex](https://github.com/openai/codex)
+- [zai-org/ZCode](https://github.com/zai-org/ZCode)
+
+本仓库做三件事：
+
+1. 把五份独立的 Lean 证明迁移到统一工程。
+2. 在 `Harness/Framework.lean` 中证明共同框架的定律；每个 harness 通过 `Harness/Adapters/` 接入框架。
+3. 用 `docs/framework.md` 给出框架总纲。
+
+## 构建
+
+需要 Lean 4.36.0（`lean-toolchain` 已固定）。
+
+```bash
+lake build
+```
+
+无 Mathlib 依赖。全部定理只使用 Lean 标准公理（`propext`，部分用 `Quot.sound`）。
+
+## 仓库结构
+
+```text
+Harness/
+  Framework.lean          # 通用框架与定理
+  Instances/              # 五个 harness 的原始/领域证明
+    FreeHand.lean
+    Pi.lean
+    Dsh.lean
+    Codex.lean
+    ZCode.lean
+  Adapters/               # 每个 harness 接入框架的桥
+    FreeHand.lean
+    Pi.lean
+    Dsh.lean
+    Codex.lean
+    ZCode.lean
+Harness.lean              # 汇总入口
+docs/
+  framework.md            # 框架总纲
+  instances.md            # 实例映射与定理索引
+```
+
+## 框架一页
+
+一个 harness 是一个带 adopt 的反馈回路：
+
+```mermaid
+flowchart LR
+  S((状态 S)) -- adopt --> S
+  S -- get --> C((模型可见上下文 C))
+  C -- policy π --> A((动作 A))
+  A -- step δ --> S
+  A -- halt --> E[结束]
+```
+
+$$
+s_{n+1} = \delta\bigl(s_n,\ \pi(\mathrm{get}(\mathrm{adopt}(s_n)))\bigr)
+$$
+
+七个可组合组件：
+
+| 组件 | 作用 | 关键定律 |
+|---|---|---|
+| `Lens` | `get`/`put` 上下文 | `get (put s c) = c`、`put s (get s) = s` |
+| `Machine` | 回路与终止 | `run_halted`：halt 后不再继续 |
+| `MonotoneStep` | 轮次/成本 | fuel 轮次上界、成本单调 |
+| `LogAlgebra` | 事件日志投影 | 追加同态、不可见事件、见证律、压缩投影 |
+| `RegistryAlgebra` | 可逆插件 | 挂载/卸载、clean、LIFO 还原 |
+| `GateAlgebra` | 执行门控 | deny 不执行、无 broker fail closed、modify 替换输入 |
+| `PlanAlgebra` | 模式单调 | plan 允许集合 ⊆ 原模式允许集合 |
+
+## 实例接线
+
+| Harness | 接入的组件 | 入口定理 |
+|---|---|---|
+| FreeHand | `Lens`、`MonotoneStep` | `FreeHandFramework.lens_get_put`、`fuel_turn_bound` |
+| Pi | `Lens` | `PiFramework.branch_get_put`、`switch_preserves_store` |
+| DSH | `LogAlgebra`、`RegistryAlgebra` | `DshFramework.witness_via_framework`、`lifo_via_framework` |
+| Codex | `GateAlgebra` | `CodexFramework.gateAlgebra`、`deny_wins_maps` |
+| ZCode | `GateAlgebra`、`PlanAlgebra` | `ZCodeFramework.gateAlgebra`、`plan_subset_instance` |
+
+每个 harness 的领域定律仍保留在 `Harness/Instances/`；`Adapters` 只做类型映射和契约实例化，不重写领域证明。
+
+## 文档
+
+- [框架总纲](docs/framework.md)
+- [实例映射与定理索引](docs/instances.md)
