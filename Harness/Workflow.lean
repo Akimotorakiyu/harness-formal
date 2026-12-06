@@ -517,6 +517,27 @@ def Decision.run (d : Decision) : List DecisionAction → Option Decision
   | [] => some d
   | a :: rest => (d.step a).bind (fun d' => d'.run rest)
 
+
+/-- 每个业务状态都有具体动作序列到达。 -/
+theorem WorkStatus.all_reachable (s : WorkStatus) :
+    ∃ (t0 t : WorkTask) (actions : List WorkAction),
+      WorkTask.run t0 actions = some t ∧ t.status = s := by
+  cases s
+  · exact ⟨{}, {}, [], by simp [WorkTask.run]⟩
+  · exact ⟨{}, { status := .ready }, [.activate], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .running, epoch := 1 },
+      [.activate, .start], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .retrying, attempts := 1, epoch := 1 },
+      [.activate, .start, .fail], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .waiting }, [.activate, .wait], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .succeeded, epoch := 1 },
+      [.activate, .start, .succeed], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{ maxAttempts := 1 }, { status := .failed, attempts := 1, maxAttempts := 1, epoch := 1 },
+      [.activate, .start, .fail], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .blocked }, [.activate, .block], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .cancelled }, [.activate, .cancel], by simp [WorkTask.run, WorkTask.step]⟩
+  · exact ⟨{}, { status := .rejected }, [.activate, .reject], by simp [WorkTask.run, WorkTask.step]⟩
+
 theorem reachable_pending :
     ∃ t, WorkTask.run {} [] = some t ∧ t.status = .pending := by
   simp [WorkTask.run]
