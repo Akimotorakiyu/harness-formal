@@ -718,4 +718,15 @@ theorem decision_run_revision_monotone (d d' : Decision)
           omega
 
 
+
+theorem WorkTask.run_status_mem (t : WorkTask) (actions : List WorkAction)
+    (t' : WorkTask) (_h : t.run actions = some t') :
+    t'.status ∈ WorkStatus.all :=
+  WorkStatus.mem_all t'.status
+
+theorem Decision.run_stage_mem (d : Decision) (actions : List DecisionAction)
+    (d' : Decision) (_h : d.run actions = some d') :
+    d'.stage ∈ DecisionStage.all :=
+  DecisionStage.mem_all d'.stage
+
 end Harness.Workflow
