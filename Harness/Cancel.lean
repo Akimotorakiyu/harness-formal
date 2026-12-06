@@ -57,6 +57,20 @@ theorem cancel_linearizes (s s' : CancelState)
   exact ⟨rfl, h.symm⟩
 
 
+
+/-- 有限事件序列执行。 -/
+def CancelState.run (s : CancelState) : List CancelEvent → Option CancelState
+  | [] => some s
+  | e :: es => (s.step e).bind (fun s' => s'.run es)
+
+theorem running_request_ack_cancelled :
+    CancelState.run .running [.request, .ack] = some .cancelled := by
+  simp [CancelState.run, CancelState.step]
+
+theorem running_fail_failed :
+    CancelState.run .running [.fail] = some .failed := by
+  simp [CancelState.run, CancelState.step]
+
 theorem cancelled_terminal (s : CancelState) (e : CancelEvent)
     (h : s = .cancelled) : s.step e = none := by
   subst h
