@@ -240,6 +240,14 @@ theorem AsyncSystem.run_untouched_set (a : AsyncSystem S C Cmd Cap)
 def InfinitelyOften (sched : Nat → Nat) (i : Nat) : Prop :=
   ∀ n, ∃ k, sched (n + k) = i
 
+
+theorem roundRobin_infinitelyOften (width i : Nat) (hi : i < width) :
+    InfinitelyOften (roundRobin width) i := by
+  intro n
+  obtain ⟨m, hm, hmod⟩ := round_robin_infinite width i hi n
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hm
+  exact ⟨k, hmod⟩
+
 /-- 按无限调度执行 `n` 步。 -/
 def AsyncSystem.runN (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat) :
     Nat → AState S → AState S
