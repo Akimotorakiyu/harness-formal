@@ -220,7 +220,7 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - Bisimulation 已补 trace 保持与传递性，但异步组合下的 bisimulation 保持未证；
 - `Eventually` 只有基本骨架；强/弱公平下的完整 liveness 未证；
 - 有异步交错模型，但没有真实线程、取消竞态、概率调度；
-- 有 `run_untouched` / `run_untouched_set` 调度级非干扰，但没有 scope/标签信息流模型；
+- 有 `run_untouched` / `run_untouched_set` 调度级非干扰，并有 `Harness/Security.lean` 的 low/high scope 非干扰；仍没有动态标签和隐通道模型；
 - 没有实现级 refinement（Rust/TS 到 Lean）。
 
 ## 11. 下一步

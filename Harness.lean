@@ -7,6 +7,7 @@ import Harness.Workflow
 import Harness.Calculus
 import Harness.Composition
 import Harness.Async
+import Harness.Security
 import Harness.Resource
 import Harness.ResourcePool
 import Harness.WaitGraph
