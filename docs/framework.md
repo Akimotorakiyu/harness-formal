@@ -235,6 +235,9 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
 - **handoff 有界**：历史转移取 `min cap history`，新 prompt 不进入历史预算。
 - **ack 不是完成**：`Journal.acked` 只表示 command 已提交；effect 必须发生在 commit 之后。
 
+统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）见
+[orchestration-synthesis.md](orchestration-synthesis.md)。
+
 ---
 
 ## 4. 设计空间：执行与编排
