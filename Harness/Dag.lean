@@ -13,6 +13,7 @@ import Harness.Orchestration
 
 namespace Harness.Dag
 
+open Classical
 open Harness.Orchestration
 
 /-- 依赖边：`a` 是 `b` 的依赖。 -/
@@ -97,4 +98,99 @@ theorem cycle_hasCycle : hasCycle cycle := by
 theorem cycle_no_ranking : ¬ ∃ r : TaskId → Nat, ranked cycle r :=
   cycle_no_rank cycle_hasCycle
 
+
+/-! ## 有限无环 DAG 的拓扑 ranking 存在性 -/
+
+/-- 过滤谓词逐点蕴含时，过滤结果是子表。 -/
+theorem filter_sublist_of_imp {α : Type} {p q : α → Bool}
+    (h : ∀ x, p x = true → q x = true) :
+    ∀ l : List α, (l.filter p).Sublist (l.filter q)
+  | [] => .slnil
+  | x :: xs => by
+      have ih := filter_sublist_of_imp h xs
+      by_cases hp : p x = true
+      · have hq : q x = true := h x hp
+        simp [List.filter, hp, hq]
+        exact ih
+      · by_cases hq : q x = true
+        · simp [List.filter, hp, hq]
+          exact .cons x ih
+        · simp [List.filter, hp, hq]
+          exact ih
+
+/-- `t` 的（任务内）前驱集合。 -/
+noncomputable def preds (d : Dag) (t : TaskId) : List TaskId :=
+  d.tasks.filter (fun x => if _h : Path d x t then true else false)
+
+theorem mem_preds {d : Dag} {x t : TaskId} :
+    x ∈ preds d t ↔ x ∈ d.tasks ∧ Path d x t := by
+  unfold preds
+  rw [List.mem_filter]
+  by_cases h : Path d x t <;> simp [h]
+
+/-- 若 `a` 是 `b` 的依赖，前驱集合是子表。 -/
+theorem preds_sublist_of_edge (d : Dag) {a b : TaskId} (h : edge d a b) :
+    (preds d a).Sublist (preds d b) := by
+  unfold preds
+  apply filter_sublist_of_imp
+  intro x hx
+  by_cases hpa : Path d x a
+  · have hpb : Path d x b := Path.tail hpa h
+    simp [hpb]
+  · simp [hpa] at hx
+
+/-- `b` 的前驱里至少有 `a` 本身。 -/
+theorem a_mem_preds_b (d : Dag)
+    (hsub : ∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks)
+    {a b : TaskId} (hb : b ∈ d.tasks) (h : edge d a b) :
+    a ∈ preds d b := by
+  rw [mem_preds]
+  exact ⟨hsub b hb a h, Path.single h⟩
+
+/-- 无环时 `a` 不在自己的前驱集合里。 -/
+theorem a_not_mem_preds_a (d : Dag) (hacyc : ¬ hasCycle d) {a : TaskId}
+    (_ha : a ∈ d.tasks) : a ∉ preds d a := by
+  intro hmem
+  rw [mem_preds] at hmem
+  exact hacyc ⟨a, hmem.2⟩
+
+/-- 拓扑 ranking：任务内每条依赖边都严格增大 rank。 -/
+def rankedOn (d : Dag) (r : TaskId → Nat) : Prop :=
+  ∀ a b, a ∈ d.tasks → b ∈ d.tasks → edge d a b → r a < r b
+
+/-- 真子表长度严格更小。 -/
+theorem sublist_length_lt_of_ne {α : Type} {l1 l2 : List α}
+    (h : l1.Sublist l2) (hne : l1 ≠ l2) : l1.length < l2.length := by
+  apply Nat.lt_of_le_of_ne h.length_le
+  intro heq
+  exact hne (h.eq_of_length heq)
+
+/-- 前驱集合大小就是一个拓扑 ranking。 -/
+noncomputable def rank (d : Dag) (t : TaskId) : Nat :=
+  (preds d t).length
+
+/-- 有限无环 DAG（依赖闭合在 `tasks` 内）有拓扑 ranking。 -/
+theorem rankedOn_rank (d : Dag)
+    (hsub : ∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks)
+    (hacyc : ¬ hasCycle d) :
+    rankedOn d (rank d) := by
+  intro a b ha hb h
+  unfold rank
+  have hs := preds_sublist_of_edge d h
+  have hne : preds d a ≠ preds d b := by
+    intro heq
+    have hamem := a_mem_preds_b d hsub hb h
+    have hanot := a_not_mem_preds_a d hacyc ha
+    have : a ∈ preds d a := by simpa [heq] using hamem
+    exact hanot this
+  exact sublist_length_lt_of_ne hs hne
+
+/-- 拓扑序存在性：有限无环 DAG 存在 ranking。 -/
+theorem acyclic_has_topoRank (d : Dag)
+    (hsub : ∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks)
+    (hacyc : ¬ hasCycle d) :
+    ∃ r : TaskId → Nat, rankedOn d r :=
+  ⟨rank d, rankedOn_rank d hsub hacyc⟩
+
 end Harness.Dag
+

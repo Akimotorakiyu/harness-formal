@@ -35,7 +35,7 @@ Harness/
   Unified.lean            # 统一 System 与 Machine/Task/Board/Fair 实例
   Linear.lean             # 线性凭证与 Task 的 epoch+token 凭证
   Progress.lean           # ranking 终止、公平性、有限深度 spawn
-  Dag.lean                # DAG 环检测与拓扑序证书
+  Dag.lean                # DAG 环检测与拓扑序存在性
   Refinement.lean         # 事件级 finish、board→Task、fair→board 细化
   Concurrency.lean        # 取消、超时 fencing、并发 claim 互斥
   Implementation.lean     # 实现→抽象 refinement 接口

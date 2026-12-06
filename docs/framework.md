@@ -266,8 +266,10 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
   都 `completed`，即顺序公平调度不饿死任务。
 - **有限深度 spawn**：`spawnRun` 的深度是显式 fuel；`spawnRun_length_pos` 证明每个深度
   的结果非空，结构递归保证有限深度内终止。
-- **DAG 环检测**：`Dag.ranked_acyclic`、`Dag.cycle_no_rank`；`Dag.topo_acyclic` 证明
-  有拓扑序证书的 DAG 无环。空 DAG 的拓扑序由 `Dag.empty_topo` 给出。
+- **DAG 环检测与拓扑序存在性**：`Dag.ranked_acyclic`、`Dag.cycle_no_rank`；
+  `Dag.topo_acyclic` 证明有拓扑序证书的 DAG 无环。`Dag.acyclic_has_topoRank`
+  证明：若 `deps` 闭合在 `tasks` 内且有限任务图无环，则存在拓扑 ranking `rank d`
+  （前驱集合大小），因此拓扑序存在。
 - **事件级 finish**：`finishWithEvents_events` 证明 `finish` 追加
   `claimed` + `completed` 两条事件；`finishWithEvents_task` 证明任务投影不变。
 - **fair → board 细化**：`fair_tick_refines_boardSteps` 把 fair tick 分解为 board 的
@@ -495,8 +497,9 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   需要 `Nodup`、初始任务可 claim、封闭 board。`fairSystem` 是显式 state-dependent
   公平策略，`fair_run_terminates` 只证这一个策略；任意 `System.policy`、无界动态 `spawn`、
   对抗性 scheduler 下的终止/公平性未证明。
-- **DAG 拓扑序存在性未证**：`Dag.topo` 是拓扑序证书，`topo_acyclic` 证明证书 ⇒ 无环；
-  但任意有限无环 DAG 都存在拓扑序这一存在性定理尚未给出，只有空 DAG 的具体例子。
+- **DAG 拓扑序存在性已证但带闭合前提**：`Dag.acyclic_has_topoRank` 要求
+  `∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks`；它给出拓扑 ranking，而不是排序后的
+  显式 `order : List TaskId`。`deps` 可指向任务外节点的场景未覆盖。
 - **spawn 只证有限深度**：`spawnRun` 的深度参数是显式 fuel；无界递归 spawn 的终止未证。
 - **并发只覆盖所有权/取消/超时**：`concurrent_claim_exclusive` 是 claim 互斥；
   完整并发交错、取消时序、超时竞态与活性仍未建模。
@@ -560,6 +563,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | 有限深度 spawn | `Harness.Progress.spawnRun_length_pos` |
 | DAG 拓扑序 ⇒ 无环 | `Harness.Dag.topo_acyclic` |
 | DAG 环 ⇒ 无 ranking | `Harness.Dag.cycle_no_rank` |
+| 无环 DAG 有拓扑 ranking | `Harness.Dag.acyclic_has_topoRank` |
 | finish 事件级 | `Harness.Refinement.finishWithEvents_events` |
 | fair → board 细化 | `Harness.Refinement.fair_tick_refines_boardSteps` |
 | board → Task 细化 | `Harness.Refinement.board_claim_refines_task` |
