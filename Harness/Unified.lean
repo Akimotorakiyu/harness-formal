@@ -63,6 +63,13 @@ def System.run (m : System S C Cmd Cap) : Nat → S → S
 
 @[simp] theorem run_zero (m : System S C Cmd Cap) (s : S) : m.run 0 s = s := rfl
 
+/-- 一步展开，便于在具体实例上改写。 -/
+theorem System.run_succ (m : System S C Cmd Cap) (n : Nat) (s : S) :
+    m.run (n + 1) s =
+      (match m.tick s with
+       | none => s
+       | some (s', c) => if m.halt s' c then s' else m.run n s') := rfl
+
 /-- 没有当前凭证时，一步停住。 -/
 theorem run_stuck_no_cap (m : System S C Cmd Cap) (n : Nat) (s : S)
     (h : m.current s = none) : m.run (n + 1) s = s := by
@@ -403,10 +410,40 @@ noncomputable def Board.finish (b : Board) (id : Nat) (a : AgentId) : Board :=
       else b
   | none => b
 
+theorem claim_then_complete (t : OTask) (a : AgentId) (h : t.canClaim a) :
+    (t.claim a h).complete a (t.claim a h).epoch (t.claim a h).token true =
+      some { (t.claim a h) with state := .completed } := by
+  simp [Harness.Orchestration.Task.complete, Harness.Orchestration.Task.claim]
+
+theorem Board.finish_eq_set (b : Board) (id : Nat) (a : AgentId) (t : OTask)
+    (ht : b.task id = some t) (h : t.canClaim a) :
+    b.finish id a = b.set id { (t.claim a h) with state := .completed } := by
+  simp [Board.finish, ht, h]
+
 theorem Board.finish_same (b : Board) (id : Nat) (a : AgentId) (t : OTask)
     (ht : b.task id = some t) (h : t.canClaim a) :
     (b.finish id a).task id = some { (t.claim a h) with state := .completed } := by
   simp [Board.finish, ht, h, Board.set_same]
+
+theorem Board.set_set (b : Board) (id : Nat) (t1 t2 : OTask) :
+    (b.set id t1).set id t2 = b.set id t2 := by
+  unfold Board.set
+  congr 1
+  funext i
+  by_cases h : i = id <;> simp [h]
+
+/-- `finish` 等价于合法的 claim + complete 两步。 -/
+theorem board_finish_eq_claim_complete (b : Board) (id : Nat) (a : AgentId) (t : OTask)
+    (ht : b.task id = some t) (h : t.canClaim a) :
+    b.finish id a = b.set id { (t.claim a h) with state := .completed } ∧
+    (∃ b1,
+      boardStep b () (.claim id a) = some (b1, ()) ∧
+      boardStep b1 () (.complete id a (t.claim a h).epoch (t.claim a h).token true) =
+        some (b.finish id a, ())) := by
+  refine ⟨Board.finish_eq_set b id a t ht h, ?_⟩
+  refine ⟨b.set id (t.claim a h), board_claim_step b id a t ht h, ?_⟩
+  rw [Board.finish_eq_set b id a t ht h]
+  simp [boardStep, Board.set_same, claim_then_complete, Board.set_set]
 
 theorem Board.finish_other (b : Board) (id other : Nat) (a : AgentId)
     (hne : other ≠ id) : (b.finish id a).task other = b.task other := by
@@ -524,5 +561,122 @@ theorem board_terminates (b : Board) (a : AgentId)
     ∃ b', (∀ id ∈ b.ids, ∃ t, b'.task id = some t ∧ t.state = .completed) ∧
       b' = b.schedule a b.ids :=
   ⟨b.schedule a b.ids, Board.schedule_fair b a hnd hready, rfl⟩
+
+
+/-! ## 公平调度系统：`System.run` 终止 -/
+
+/-- 公平调度的状态：board + 待处理 id 列表（按顺序）。 -/
+structure FairState where
+  board : Board
+  pending : List Nat
+
+def fairInit (b : Board) : FairState := { board := b, pending := b.ids }
+
+/-- 只处理队首 id：claim 它；`finish` 负责 claim + complete 的结果。 -/
+noncomputable def fairPolicy (s : FairState) : BoardCmd :=
+  match s.pending with
+  | [] => .expire 0
+  | id :: _ => .claim id 0
+
+def fairGuard (s : FairState) (_ : Unit) (c : BoardCmd) : Prop :=
+  match s.pending, c with
+  | id :: _, .claim id' 0 =>
+      id' = id ∧ ∃ t, s.board.task id = some t ∧ t.canClaim 0
+  | _, _ => False
+
+noncomputable def fairStep (s : FairState) (_ : Unit) (c : BoardCmd) : Option (FairState × Unit) :=
+  if _h : fairGuard s () c then
+    match s.pending with
+    | [] => none
+    | id :: rest => some ({ board := s.board.finish id 0, pending := rest }, ())
+  else none
+
+noncomputable def fairSystem : System FairState FairState BoardCmd Unit where
+  view := id
+  policy := fairPolicy
+  current _ := some ()
+  guard := fairGuard
+  step := fairStep
+  commit s _ := s
+  halt s _ := s.pending.isEmpty
+  step_guard := by
+    intro s κ c s' κ' h
+    by_cases hg : fairGuard s () c
+    · exact hg
+    · simp [fairStep, hg] at h
+
+/-- 公平系统的一次 tick：完成队首任务，pending 前进一格。 -/
+theorem fair_tick (s : FairState) (id : Nat) (rest : List Nat) (t : OTask)
+    (hp : s.pending = id :: rest) (ht : s.board.task id = some t) (hc : t.canClaim 0) :
+    fairSystem.tick s =
+      some ({ board := s.board.finish id 0, pending := rest }, .claim id 0) := by
+  have hg : fairGuard s () (.claim id 0) := by
+    simp [fairGuard, hp, ht, hc]
+  simp [System.tick, fairSystem, fairPolicy, fairStep, hp, hg]
+
+/-- 辅助：从显式 board/pending 出发，fairSystem 的 fuel 运行等于顺序 schedule。 -/
+theorem fair_run_schedule_aux (b : Board) (pending : List Nat)
+    (hnd : pending.Nodup)
+    (hready : ∀ id ∈ pending, ∃ t, b.task id = some t ∧ t.canClaim 0) :
+    (fairSystem.run pending.length { board := b, pending := pending }).board =
+      b.schedule 0 pending ∧
+    (fairSystem.run pending.length { board := b, pending := pending }).pending = [] := by
+  induction pending generalizing b with
+  | nil => simp [fairSystem, Board.schedule]
+  | cons id rest ih =>
+      obtain ⟨t, ht, hc⟩ := hready id (by simp)
+      have hnd' : rest.Nodup := (List.nodup_cons.mp hnd).2
+      have hnotin : id ∉ rest := (List.nodup_cons.mp hnd).1
+      have htick := fair_tick { board := b, pending := id :: rest } id rest t rfl ht hc
+      by_cases hrest : rest = []
+      · subst hrest
+        simp only [List.length_cons, List.length_nil]
+        rw [System.run_succ, htick]
+        simp [fairSystem, Board.schedule]
+      · have hhalt : (fairSystem.halt
+            { board := b.finish id 0, pending := rest } (.claim id 0)) = false := by
+          simp [fairSystem, hrest]
+        have hready' : ∀ y ∈ rest,
+            ∃ t, (b.finish id 0).task y = some t ∧ t.canClaim 0 := by
+          intro y hy
+          obtain ⟨t', ht', hc'⟩ := hready y (by simp [hy])
+          have hyid : y ≠ id := by
+            intro h; subst h; exact hnotin hy
+          refine ⟨t', ?_, hc'⟩
+          rw [Board.finish_other b id y 0 hyid]
+          exact ht'
+        have ih' := ih (b := b.finish id 0) hnd' hready'
+        simp only [List.length_cons]
+        rw [System.run_succ, htick]
+        dsimp only
+        rw [hhalt]
+        simp only [Board.schedule]
+        change (fairSystem.run rest.length { board := b.finish id 0, pending := rest }).board =
+            (b.finish id 0).schedule 0 rest ∧
+          (fairSystem.run rest.length { board := b.finish id 0, pending := rest }).pending = []
+        exact ih'
+
+/-- 公平系统的 fuel 运行等价于 `Board.schedule`：pending 全部处理，board 被逐个 finish。 -/
+theorem fair_run_schedule (s : FairState) (hnd : s.pending.Nodup)
+    (hready : ∀ id ∈ s.pending, ∃ t, s.board.task id = some t ∧ t.canClaim 0) :
+    (fairSystem.run s.pending.length s).board = s.board.schedule 0 s.pending ∧
+    (fairSystem.run s.pending.length s).pending = [] := by
+  cases s with
+  | mk b pending => simpa using fair_run_schedule_aux b pending hnd hready
+
+/-- 公平调度的终止与公平性：从 `fairInit b` 出发，`System.run b.ids.length` 全完成。 -/
+theorem fair_run_terminates (b : Board)
+    (hnd : b.ids.Nodup)
+    (hready : ∀ id ∈ b.ids, ∃ t, b.task id = some t ∧ t.canClaim 0) :
+    ∃ s', fairSystem.run b.ids.length (fairInit b) = s' ∧
+      s'.pending = [] ∧
+      (∀ id ∈ b.ids, ∃ t, s'.board.task id = some t ∧ t.state = .completed) := by
+  have hrun := fair_run_schedule (fairInit b) hnd (by simpa [fairInit] using hready)
+  refine ⟨fairSystem.run b.ids.length (fairInit b), rfl, hrun.2, ?_⟩
+  have hboard : (fairSystem.run b.ids.length (fairInit b)).board =
+      b.schedule 0 b.ids := by
+    simpa [fairInit] using hrun.1
+  rw [hboard]
+  exact Board.schedule_fair b 0 hnd hready
 
 end Harness.Unified

@@ -247,6 +247,9 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
 - **顺序公平调度**：`Board.schedule` 按 `b.ids` 顺序完成每个任务；
   `Board.schedule_fair` 证明每个 id 最终 `completed`，`Board.schedule_all_completed`
   给出全完成，`board_terminates` 给出终止结果。
+- **`System.run` 终止**：`fairSystem` 是带 `pending` 列表的 state-dependent 公平策略；
+  `fair_run_schedule` 证明其 fuel 运行等于 `Board.schedule`，`fair_run_terminates`
+  证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed。
 - **前提**：`b.ids.Nodup`、初始每个任务可 claim、封闭 board（调度期间不新增任务）。
 - **未证明**：任意 `System.policy` 都会终止；动态 `spawn` 下的终止；
   对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。
@@ -307,10 +310,14 @@ def System.run  (m) : Nat → S → S
 | 多任务 `Board` | `Unit` | claim / complete / expire | 追加 `BoardEvent` | `boardSystem`、`board_claim_step`、`board_run_halted` |
 
 - `Machine.run_eq_system`：单 agent 的 `Machine.run` 与 `System.run` 在相同 fuel 下完全一致。
-- `boardSystem` 是多任务 board 级实例；它的进展性、顺序公平终止与公平性见
+- `boardSystem` 是多任务 board 级实例；`fairSystem` 进一步给出 state-dependent 公平策略
+  与 `System.run` 终止（`fair_run_terminates`）。它们的进展性、顺序公平终止与公平性见
   [第 3.1 节](#31-进展性终止与公平性)。
 - 单任务与多任务实例都用 `Task` 自身的 `epoch + token` 作为归属凭证；`Cap = Unit`
   只表示调度层不额外铸造凭证。
+- `Board.finish_eq_claim_complete` 证明 board 的 `finish` 不绕过 `Task.complete`；
+  `Harness/Linear.lean` 的 `LinearCap` 把「不复制、不二次消费」形式化，
+  `claim_blocks_other` 证明 claim 后其他 agent 不能再 claim。
 
 统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）与边界见
 [unified-view.md](unified-view.md)。
@@ -461,8 +468,12 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   CAS label 冲突、plugin lifecycle 未建模。
 - **不覆盖 UI/CLI 协议**：四个系统的 Web/CLI 事件只保留编排决策所需的状态机。
 - **进展性/终止有前提**：单步 deadlock freedom 是 `board_progress_step`；顺序公平终止
-  需要 `Nodup`、初始任务可 claim、封闭 board。任意 `System.policy`、动态 `spawn`、
+  需要 `Nodup`、初始任务可 claim、封闭 board。`fairSystem` 是显式 state-dependent
+  公平策略，`fair_run_terminates` 只证这一个策略；任意 `System.policy`、动态 `spawn`、
   对抗性 scheduler 下的终止/公平性未证明。
+- **线性凭证已建模但未强制**：`Harness/Linear.lean` 证明 `LinearCap` 不复制、不二次消费，
+  并把 `Task` 的 `epoch + token` 接到凭证上；`System.Cap` 仍是任意类型，尚未要求所有
+  `System` 实例必须使用 `LinearCap`。
 
 这些边界不影响结构定律，但意味着「证明通过」不等于「实现无漏洞」。实现正确性仍需要
 测试、审计和运行时验证。
@@ -505,6 +516,14 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | Machine 等价 | `Harness.Unified.Machine.run_eq_system` |
 | 单任务 System | `Harness.Unified.taskSystem` |
 | 多任务 Board System | `Harness.Unified.boardSystem` |
+| 公平调度 System | `Harness.Unified.fairSystem` |
+| 公平 run = schedule | `Harness.Unified.fair_run_schedule` |
+| 公平 run 终止 | `Harness.Unified.fair_run_terminates` |
+| finish = claim+complete | `Harness.Unified.Board.finish_eq_claim_complete` |
+| claim 后 complete | `Harness.Unified.claim_then_complete` |
+| 线性凭证 issue | `Harness.Linear.issue_twice_none` |
+| 线性凭证 consume | `Harness.Linear.consume_twice_none` |
+| claim 阻塞他人 | `Harness.Linear.claim_blocks_other` |
 
 编排层：
 

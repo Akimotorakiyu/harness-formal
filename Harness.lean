@@ -1,6 +1,7 @@
 import Harness.Framework
 import Harness.Orchestration
 import Harness.Unified
+import Harness.Linear
 import ThirdPartyAnalysis.FreeHand
 import ThirdPartyAnalysis.Pi
 import ThirdPartyAnalysis.Dsh

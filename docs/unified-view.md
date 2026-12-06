@@ -155,6 +155,16 @@ run(item, S) =
   `finish`（claim + completed）；`Board.schedule_completes` / `Board.schedule_fair`
   证明每个 id 最终 completed，`Board.schedule_all_completed` 给出全完成，
   `board_terminates` 给出终止结果。
+- **`System.run` 终止**：`fairSystem` 是带 `pending` 列表的 state-dependent 公平策略；
+  `fair_run_schedule` 证明它的 fuel 运行等于 `Board.schedule`，
+  `fair_run_terminates` 证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed。
+- **`finish` 合法性**：`claim_then_complete` 证明 claim 后 complete 成功；
+  `Board.finish_eq_claim_complete` 证明 `finish` 等价于合法的 claim + complete 两步，
+  不再绕过 `Task.complete` 的 epoch/token 校验。
+- **线性凭证**：`Harness/Linear.lean` 的 `LinearCap` 证明
+  `issue_twice_none`、`consume_twice_none`、`issue_consume_roundtrip`；
+  `taskCap_claim` / `taskCap_complete_none` 把 `Task` 的 `epoch + token` 接成凭证，
+  `claim_blocks_other` 证明 claim 后另一个 agent 不能再 claim。
 - 底层领域证明仍在 `Harness/Framework.lean` 与 `Harness/Orchestration.lean`；
   具体系统仍在 `ThirdPartyAnalysis/` 与 `ThirdPartyAnalysis/Orchestration/`。
 
@@ -181,8 +191,12 @@ run(item, S) =
   claim step。
 - 已证明**顺序公平调度的终止与公平性**：`Board.schedule` 按 `b.ids` 顺序完成每个任务；
   前提是 `b.ids.Nodup`、初始任务都可 claim、board 在调度期间不新增任务。
+- 已证明 **`fairSystem` 的 `System.run` 终止**：显式 pending 列表 + 顺序公平策略下，
+  `fair_run_terminates` 给出全完成。
 - 尚未证明：任意 `System.policy`（包括 `boardSystem.policy`）都会终止；动态 `spawn`
   下的终止；对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。
+- 线性凭证已建模在 `Harness/Linear.lean`，但 `System.Cap` 仍是任意类型；
+  尚未强制所有 `System` 实例必须使用 `LinearCap`。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
   仍是运行时问题。
 - 九个系统的产品形态、UI、持久化后端、网络协议不在此视角内。
