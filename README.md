@@ -87,6 +87,10 @@ $$
 | `GateAlgebra` | 执行门控 | deny 不执行、无 broker fail closed、modify 替换输入 |
 | `PlanAlgebra` | 模式单调 | plan 允许集合 ⊆ 原模式允许集合 |
 
+编排层另有八个组件：`Task`、`Dag`、`Gate`、`Queue`、`Grant`、`Budget`、`handoff`、
+`Journal`，见 [框架总纲 §3](docs/framework.md)；四个编排系统的证明见
+[Agent 编排](docs/orchestration.md)。
+
 ## 实例接线
 
 | Harness | 接入的组件 | 入口定理 |

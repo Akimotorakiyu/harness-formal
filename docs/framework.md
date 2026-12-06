@@ -9,12 +9,16 @@
 - DeepSeek Harness：everything is a plugin，事件日志是唯一事实来源。
 - Codex：模型提出动作，harness 用 execpolicy + sandbox + approval 裁决。
 - ZCode：per-invocation 的 Bash 权限、异步 permission broker、plan mode。
+- Orca / Multica / Paperclip / T3 Code：agent 编排系统——Run/Task/Dispatch、issue/squad、
+  org chart/lease、thread/subagent。
 
-它们不是五个互不相干的实现。把它们放在一起，可以看到同一个反馈回路的五个参数选择。
-本文给出这个共同框架，以及每个组件在 Lean 中证明的定律。
+它们不是九个互不相干的实现。前五个是**单 agent 执行框架**，后四个是**多 agent/任务编排系统**；
+把它们放在一起，可以看到同一个反馈回路与同一组调度判定在九个系统里的参数选择。
+本文给出共同框架，以及每个组件在 Lean 中证明的定律；编排层的细节另见
+[orchestration.md](orchestration.md)。
 
-框架不声称「所有 harness 都一样」。它声称：**每个 harness 都可以通过七个接口接入同一个
-契约，并保留自己最关键的领域不变量。**
+框架不声称「所有系统都一样」。它声称：**每个系统都可以通过七个执行接口或八个编排接口
+接入同一个契约，并保留自己最关键的领域不变量。**
 
 ---
 
@@ -68,11 +72,11 @@ def Machine.run (m) : Nat → S → S
 - `Machine.run_halted`：一步 halt 后，后续 fuel 不再改变状态。
 
 这个回路只描述「什么时候算完」。它不规定上下文归谁、历史是否可变、动作如何被批准——
-这些由下面六个组件分别承担。
+这些由下面七个执行组件分别承担；多 agent/多任务如何调度，见第 3 节的编排层。
 
 ---
 
-## 2. 七个组件
+## 2. 七个执行组件
 
 ### 2.1 Lens：上下文所有权
 
@@ -202,9 +206,42 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
 
 ---
 
-## 3. 设计空间：五个实例的差异
+## 3. 编排层：八个组件
 
-把五个 harness 放在同一张表里：
+执行框架描述「一个 agent 如何走完一步」；编排层描述「多个任务/agent 如何被调度、归属、取消」。
+`Harness/Orchestration.lean` 把它拆成八个可组合组件：
+
+| 组件 | 作用 | 关键定理 |
+|---|---|---|
+| `Task` | claim / complete / expire 生命周期 | `claim_requires_ready`、`complete_stale_epoch`、`complete_once`、`expire_poison` |
+| `Dag` | 依赖就绪 | `ready_requires_dep_done`、`ready_task_member` |
+| `Gate` | 决策门 | `gate_first_wins`、`gate_same_idempotent`、`gate_conflict_rejected` |
+| `Queue` | ready / blocked / assigned 互斥 | `assigned_elsewhere_not_eligible`、`blocked_not_eligible` |
+| `Grant` | 子权限 ≤ 父权限 | `grant_le_refl`、`grant_le_trans`、`child_permission_subset` |
+| `Budget` | 预算准入 | `over_budget_not_admitted`、`under_budget_admitted` |
+| `handoff` | 历史转移预算 | `handoff_history_le_cap`、`handoff_prompt_unchanged` |
+| `Journal` | 先提交后生效 | `commit_acked`、`apply_effect_requires_commit`、`ack_implies_committed` |
+
+核心机制：
+
+- **开始不是无条件的**：`Task.canClaim` 同时要求 ready、依赖完成、gate 已开、预算允许、
+  未被其他 assignee 占用；`Dag.ready` 还要求所有依赖已完成。
+- **完成必须可归属**：`Task.complete` 要匹配 claim 时的 `epoch + token` 与 assignee；
+  stale epoch/token 一律返回 `none`。
+- **失败可回收**：`Task.expire` 递增 epoch；未到 `maxAttempts` 回到 ready，否则 blocked。
+- **决策首个生效**：`Gate.resolve` 一旦有决议，重复同值成功，不同值拒绝。
+- **权限单调**：`Grant.le` 是自反、传递的偏序；子 agent 的 read/write/exec 不得超出父。
+- **预算硬约束**：`spent < limit` 才允许准入。
+- **handoff 有界**：历史转移取 `min cap history`，新 prompt 不进入历史预算。
+- **ack 不是完成**：`Journal.acked` 只表示 command 已提交；effect 必须发生在 commit 之后。
+
+---
+
+## 4. 设计空间：执行与编排
+
+### 4.1 执行框架
+
+把五个执行框架放在同一张表里：
 
 | 轴 | FreeHand | Pi | DSH | Codex | ZCode |
 |---|---|---|---|---|---|
@@ -232,11 +269,41 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - ZCode：`guard` 先按 AST 提取 required invocation，再 per-invocation 求值；
   `allow` 要求全部覆盖，`deny`/`ask` 任一命中；`ask` 进入 broker，可 `modify` 输入。
 
+### 4.2 编排系统
+
+| | Orca | Multica | Paperclip | T3 Code |
+|---|---|---|---|---|
+| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run |
+| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate |
+| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree |
+| 并发/所有权 | dispatch | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider |
+| 完成权威 | active dispatch | assignee run | epoch + token | provider turn |
+| 决策 | gate | autopilot admission | approval gate | permission mode |
+| 取消 | dispatch / stop | run cancellation | pause holds | parent stop cascade |
+| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator |
+
+证明文件与关键定理：
+
+- Orca：`ThirdPartyAnalysis/Orchestration/Orca.lean` —
+  `worker_done_once`、`stale_dispatch_rejected`、`gate_first_resolution`、
+  `peek_unchanged_after_check`、`stop_unknown_keeps_alive`。
+- Multica：`ThirdPartyAnalysis/Orchestration/Multica.lean` —
+  `unresolved_blocker_not_ready`、`all_blockers_resolved_ready`、
+  `squad_routes_to_leader`、`skipped_no_dispatch`、`at_cap_not_admitted`。
+- Paperclip：`ThirdPartyAnalysis/Orchestration/Paperclip.lean` —
+  `assigned_not_pool_eligible`、`lease_held_not_eligible`、
+  `stale_epoch_rejected`、`expire_requeues`、`expire_poison`、
+  `single_assignee_after_claim`。
+- T3 Code：`ThirdPartyAnalysis/Orchestration/T3Code.lean` —
+  `delegated_permission_subset`、`stop_parent_and_child`、
+  `t3_ack_after_commit`、`t3_effect_requires_commit`、
+  `run_completed_checkpoint_pending`、`handoff_within_cap`。
+
 ---
 
-## 4. 组合起来的推论
+## 5. 组合起来的推论
 
-把这些组件组合，可以得到几条跨 harness 的结论：
+把这些组件组合，可以得到几条跨系统的结论：
 
 1. **终止是局部的**：只要单步 `halt` 为真，`run` 不再继续（`Machine.run_halted`）。
    它不依赖上下文/日志/门控的实现。
@@ -253,9 +320,17 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
    （`GateAlgebra.ask_none_no_exec`、`deny_no_exec`）。
 8. **plan 只收紧**：`PlanAlgebra.plan_subset`。
 
+编排层再给出四条跨系统结论：
+
+9. **开始受至少一层约束**：依赖、gate、预算、并发、租约不会同时失效。
+10. **完成必须可归属**：dispatch、assignee+run、epoch+token、provider turn 至少一种凭据。
+11. **取消/失败可回收**：requeue、poison-pill、blocker 解除、父停止级联。
+12. **ack ≠ 完成**：ack 只表示 intent 已提交；effect 在 commit 后，provider turn 完成
+    可以早于 checkpoint 提交。
+
 ---
 
-## 5. 如何接入一个新 harness
+## 6. 如何接入一个新系统
 
 1. **定义状态/上下文/动作**，给出 `Machine`（或 `Lens` + `MonotoneStep`）。
 2. **如果上下文是投影**，给出 `LogAlgebra`；证明 `derive` 的三条方程。
@@ -264,11 +339,21 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 5. **如果有模式**，给出 `PlanAlgebra`；证明 `plan_subset`。
 6. **领域定理**仍放在 `ThirdPartyAnalysis/`；适配层只做类型映射。
 
-完成标准：`lake build` 通过，且新增适配层不引入 `sorry`/`axiom`。
+如果接入的是编排系统：
+
+1. **定义工作单元**（Task/Issue/Thread），给出 `Task` 生命周期。
+2. **给出依赖**（`Dag` 或 `blocked_by`），证明 ready 蕴含依赖完成。
+3. **给出决策**（`Gate`），证明首个决议/冲突拒绝。
+4. **给出并发/所有权**（`Queue` 或 lease），证明 assigned/blocked/epoch+token 互斥。
+5. **给出权限/预算/handoff**（`Grant`、`Budget`、`handoff`）。
+6. **给出事件顺序**（`Journal`），证明 ack 与 effect 都在 commit 之后。
+7. **领域定理**放在 `ThirdPartyAnalysis/Orchestration/`，不要塞进通用层。
+
+完成标准：`lake build` 通过，且新增证明不引入 `sorry`/`axiom`。
 
 ---
 
-## 6. 证明边界
+## 7. 证明边界
 
 - **不形式化真实运行时**：Rust/TypeScript 调度、异步 fiber、syscall、网络、SQLite 持久化。
 - **不形式化提示词文本**：prompt 内容属于配置/产品，不属于结构定律。
@@ -283,12 +368,22 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - **未覆盖**：并发竞态、取消时序、超时活性、真实权限规则表、Fig registry、TUI 协议、
   子 agent mailbox、动态 workflow。
 
+编排层额外边界：
+
+- **不证明拓扑序存在性**：`Dag` 只证明「ready 的依赖都已完成」，没有证明任意有限 DAG
+  都有拓扑序，也没有实现环检测算法。
+- **不形式化真实事务/网络/时钟**：PostgreSQL `SKIP LOCKED`、HTTP 幂等键、cron 时区、
+  远程 host、进程信号都只是模型外的实现。
+- **不覆盖完整治理**：leader election、org chart 的传递闭包、三层预算结算、
+  CAS label 冲突、plugin lifecycle 未建模。
+- **不覆盖 UI/CLI 协议**：四个系统的 Web/CLI 事件只保留编排决策所需的状态机。
+
 这些边界不影响结构定律，但意味着「证明通过」不等于「实现无漏洞」。实现正确性仍需要
 测试、审计和运行时验证。
 
 ---
 
-## 7. 定理索引
+## 8. 定理索引
 
 | 主题 | Lean 定理 |
 |---|---|
@@ -309,4 +404,24 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | gate ask fail closed | `Harness.gateRun_ask_none_no_exec` |
 | gate modify | `Harness.gateRun_modify_input` |
 | plan 子集 | `Harness.PlanAlgebra.plan_subset` |
+
+编排层：
+
+| 主题 | Lean 定理 |
+|---|---|
+| claim 前置 | `Harness.Orchestration.claim_requires_ready` |
+| 依赖就绪 | `Harness.Orchestration.ready_requires_dep_done` |
+| stale epoch | `Harness.Orchestration.complete_stale_epoch` |
+| stale token | `Harness.Orchestration.complete_stale_token` |
+| 只完成一次 | `Harness.Orchestration.complete_once` |
+| 租约回收 | `Harness.Orchestration.expire_requeue` |
+| poison pill | `Harness.Orchestration.expire_poison` |
+| gate 首决议 | `Harness.Orchestration.gate_first_wins` |
+| gate 冲突 | `Harness.Orchestration.gate_conflict_rejected` |
+| 队列互斥 | `Harness.Orchestration.assigned_elsewhere_not_eligible` |
+| 权限子集 | `Harness.Orchestration.child_permission_subset` |
+| 预算拒绝 | `Harness.Orchestration.over_budget_not_admitted` |
+| handoff 上界 | `Harness.Orchestration.handoff_history_le_cap` |
+| ack 已提交 | `Harness.Orchestration.commit_acked` |
+| effect 需提交 | `Harness.Orchestration.apply_effect_requires_commit` |
 EOF
