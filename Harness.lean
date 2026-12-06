@@ -9,6 +9,7 @@ import Harness.Composition
 import Harness.Async
 import Harness.Resource
 import Harness.ResourcePool
+import Harness.WaitGraph
 import Harness.Persistence
 import Harness.Concurrency
 import Harness.Implementation

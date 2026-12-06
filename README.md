@@ -46,6 +46,7 @@ Harness/
   Async.lean              # 异步交错、非干扰、公平调度
   Resource.lean           # 竞态资源：独占锁、等待队列、有序获取
   ResourcePool.lean       # N-slot 资源池与容量不变量
+  WaitGraph.lean          # wait-for graph 无环
   Persistence.lean        # 事件日志与 replay
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
@@ -77,6 +78,7 @@ docs/
   workflow.md             # 任务/业务状态机与完备性
   unified-theory.md       # 统一理论的语义/组合/持久化层
   resource-race.md        # 竞态资源与死锁顺序
+  completion.md           # 整体证明清单与边界
 ```
 
 ## 框架一页

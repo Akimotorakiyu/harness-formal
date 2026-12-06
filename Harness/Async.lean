@@ -53,6 +53,32 @@ theorem AsyncSystem.step_other (a : AsyncSystem S C Cmd Cap)
           subst h
           simp [hij]
 
+
+/-- 取消一个组件：从组件表移除；等价于永远不再被调度。 -/
+def AsyncSystem.cancel (a : AsyncSystem S C Cmd Cap) (i : Nat) : AsyncSystem S C Cmd Cap :=
+  { a with comp := fun j => if j = i then none else a.comp j }
+
+theorem cancel_self_comp (a : AsyncSystem S C Cmd Cap) (i : Nat) :
+    (a.cancel i).comp i = none := by
+  simp [AsyncSystem.cancel]
+
+theorem cancel_other_comp (a : AsyncSystem S C Cmd Cap) (i j : Nat)
+    (hij : j ≠ i) : (a.cancel i).comp j = a.comp j := by
+  simp [AsyncSystem.cancel, hij]
+
+theorem cancelled_step_none (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
+    (a.cancel i).step s i = none := by
+  simp [AsyncSystem.step, AsyncSystem.cancel]
+
+/-- 超时只是取消的一种命名。 -/
+def AsyncSystem.timeout (a : AsyncSystem S C Cmd Cap) (i : Nat) :
+    AsyncSystem S C Cmd Cap :=
+  a.cancel i
+
+theorem timeout_step_none (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
+    (a.timeout i).step s i = none := by
+  simp [AsyncSystem.timeout, cancelled_step_none]
+
 /-- 按调度序列执行。 -/
 def AsyncSystem.run (a : AsyncSystem S C Cmd Cap) :
     List Nat → AState S → AState S

@@ -1,0 +1,77 @@
+# 统一理论：整体证明清单
+
+## 0. “完成”的范围
+
+这里的“完成”指：
+
+> **在已声明的抽象模型内，每个关键性质都有 Lean 定理，且 `lake build` 通过、无 `sorry`。**
+
+不指：
+
+- Rust/TS 实现与 Lean 模型的抽取/验证；
+- 真实数据库、网络、UI、模型行为；
+- 真实线程调度与取消竞态；
+- 性能/基准/提示词质量。
+
+这些是模型边界，不是遗漏定理。
+
+## 1. 核心语义
+
+| 文件 | 内容 | 关键定理 |
+|---|---|---|
+| `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
+| `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Bisim.trace_left`、`Bisim.trans`、`invariant_of_step_preserves` |
+| `Harness/Composition.lean` | lockstep product | `productStep_guard`、`product_halt` |
+| `Harness/Async.lean` | 异步交错、非干扰、公平、取消 | `run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
+| `Harness/Persistence.lean` | event log、replay、快照、compact | `replay_snapshot`、`replay_compact` |
+| `Harness/WaitGraph.lean` | wait-for graph 无环 | `ranked_no_cycle`、`no_two_way_edge` |
+
+## 2. 插件与生命周期
+
+| 内容 | 定理 |
+|---|---|
+| exact/compensating/irreversible | `exact_unload_restored`、`irreversible_unload_never_restored` |
+| Ledger LIFO | `Ledger.revert_exact` |
+| 嵌套插件 | `NestedPlugin.revert_exact`、`exact_unload` |
+| 生命周期状态机 | `disposed_cannot_activate`、`active_cannot_start` |
+| handler | `chain_block_head`、`chain_modify_head` |
+| reactive 激活 | `activate_some_requires` |
+| 启动/停止顺序 | `startOrder_node`、`stopOrder_node` |
+| 子先父后 dispose | `dispose_blocked_by_active_left/right` |
+
+## 3. 任务与业务状态
+
+| 内容 | 定理 |
+|---|---|
+| 状态枚举 | `WorkStatus.mem_all`、`DecisionStage.mem_all` |
+| 转移封闭 | `WorkTask.step_status_mem`、`decision_step_stage_mem` |
+| 状态可达 | `reachable_pending` … `reachable_revoked` |
+| 并发组原子启动 | `startAll_some_all_running` |
+| 分叉合并 | `join_requires_all_branches`、`failed_branch_blocks_join` |
+| 失败/重试 | `fail_enters_retry_or_failed`、`retry_increments_epoch` |
+| 裁决 | `accept_requires_arbitrating`、`reject_after_accept_none` |
+
+## 4. 资源竞态
+
+| 内容 | 定理 |
+|---|---|
+| 独占竞态 | `exclusive_race_no_two_winners` |
+| 不可重入 | `holder_cannot_acquire` |
+| 释放转移 | `release_transfers_to_head` |
+| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf` |
+| 队首服务 | `grantHead_serves` |
+| 有序获取无死锁 | `ordered_no_two_way_deadlock` |
+| wait-for graph 无环 | `ranked_no_cycle` |
+
+## 5. 明确的外部边界
+
+- 没有 Rust/TS 抽取；
+- 没有真实并发线程/取消竞态；
+- 没有完整 security noninterference；
+- 没有模型输出质量/性能证明；
+- 没有 UI/DB/网络协议。
+
+## 6. 验证
+
+- `lake build`：75 jobs
+- `grep -RIn "sorry" Harness`：无结果

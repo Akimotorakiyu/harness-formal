@@ -173,7 +173,8 @@ def replay (l) := l.events.foldl l.apply l.initial
 
 - `replay_append`：追加事件后再 replay = 从当前 replay 继续 foldl；
 - `replay_cons`：单事件 cons 的展开；
-- `replay_snapshot`：从快照前缀状态继续 replay 剩余事件，等于从头 replay 全量。
+- `replay_snapshot`：从快照前缀状态继续 replay 剩余事件，等于从头 replay 全量；
+- `replay_compact`：把前缀 replay 成新 initial 后，replay 结果不变。
 
 这是事件溯源的最小代数；快照/压缩/恢复仍需在其上继续定义。
 
@@ -198,7 +199,10 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - `step_other`：推进 `i` 不改变 `j ≠ i` 的状态；
 - `run_untouched`：调度从未出现 `i`，则 `i` 的状态完全不变（非干扰）；
 - `InfinitelyOften`：公平调度定义；
-- `fair_schedule_reaches`：若 `i` 持续 enabled 且调度无限频繁地选中 `i`，则某一步确实执行 `i`。
+- `fair_schedule_reaches`：若 `i` 持续 enabled 且调度无限频繁地选中 `i`，则某一步确实执行 `i`；
+- `cancel_self_comp` / `cancelled_step_none`：取消后的组件不再被调度；
+- `timeout_step_none`：超时等价于取消；
+- `WaitGraph.ranked_no_cycle`：有序 wait-for graph 无环。
 
 这是异步交错的最小语义；真实线程、取消竞态、概率调度仍不在模型内。
 

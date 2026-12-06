@@ -376,8 +376,9 @@ structure Effect (S) where
 `Bisim.trace_left` 证明 bisimulation 保持 trace，
 `invariant_of_step_preserves` 把“单步保持 ⇒ 所有可达状态保持”变成通用定理。
 `Harness/Composition.lean` 补 lockstep product，`Harness/Async.lean` 补异步交错、
-非干扰和公平调度，`Harness/Persistence.lean` 补日志 replay 和 `replay_snapshot`，
-`Harness/Plugin.lean` 补 reactive 激活与 start/stop 顺序。
+非干扰、取消/超时和公平调度，`Harness/Persistence.lean` 补日志 replay、compact 和
+`replay_snapshot`，`Harness/Plugin.lean` 补 reactive 激活与 start/stop 顺序，
+`Harness/WaitGraph.lean` 补 wait-for graph 无环。
 详见 [unified-theory.md](unified-theory.md)。
 
 `Harness/Unified.lean` 把执行层与编排层收束成同一个守卫式、带线性凭证的状态机：

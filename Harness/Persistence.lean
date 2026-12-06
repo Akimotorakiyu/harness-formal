@@ -54,4 +54,17 @@ theorem replay_snapshot (l : EventLog S E) (n : Nat) :
       (List.drop n l.events) = List.foldl l.apply l.initial l.events
   rw [← List.foldl_append, List.take_append_drop]
 
+
+/-- 压缩：把前缀 replay 成新 initial，只保留后缀事件。 -/
+def EventLog.compact (l : EventLog S E) (n : Nat) : EventLog S E :=
+  { l with
+      initial := EventLog.replay (l.prefix n)
+      events := l.events.drop n }
+
+/-- 压缩不改变 replay 结果。 -/
+theorem replay_compact (l : EventLog S E) (n : Nat) :
+    EventLog.replay (l.compact n) = EventLog.replay l := by
+  unfold EventLog.compact
+  exact replay_snapshot l n
+
 end Harness.Persistence
