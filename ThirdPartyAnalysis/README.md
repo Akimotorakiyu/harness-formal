@@ -20,3 +20,14 @@
 ```bash
 lake build
 ```
+
+## 编排
+
+`Orchestration/` 放四个 agent 编排系统的设计证明：
+
+- `Orca.lean` — Run / Task / Dispatch / gate / mailbox
+- `Multica.lean` — issue / blocker / squad leader / autopilot / concurrency
+- `Paperclip.lean` — push vs pull、fenced TTL lease、poison pill、预算/审批
+- `T3Code.lean` — delegate_task、权限继承、停止级联、event source、handoff 预算
+
+总说明见 `docs/orchestration.md`。

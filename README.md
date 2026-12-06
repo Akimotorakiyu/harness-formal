@@ -31,24 +31,31 @@ lake build
 ```text
 Harness/
   Framework.lean          # 通用框架与定理
+  Orchestration.lean      # 通用编排理论
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
     Pi.lean
     Dsh.lean
     Codex.lean
     ZCode.lean
-ThirdPartyAnalysis/       # 第三方分析：五份独立领域证明
+ThirdPartyAnalysis/       # 第三方分析：独立领域证明
   FreeHand.lean
   Pi.lean
   Dsh.lean
   Codex.lean
   ZCode.lean
+  Orchestration/          # 四个编排系统的证明
+    Orca.lean
+    Multica.lean
+    Paperclip.lean
+    T3Code.lean
   README.md
 ThirdPartyAnalysis.lean   # 第三方分析库入口
 Harness.lean              # 汇总入口
 docs/
   framework.md            # 框架总纲
   instances.md            # 实例映射与定理索引
+  orchestration.md        # 编排设计与证明
 ```
 
 ## 框架一页
@@ -96,3 +103,4 @@ $$
 
 - [框架总纲](docs/framework.md)
 - [实例映射与定理索引](docs/instances.md)
+- [Agent 编排：四个系统的形式化](docs/orchestration.md)
