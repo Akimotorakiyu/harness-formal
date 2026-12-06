@@ -68,6 +68,7 @@ def Bisim (m₁ m₂ : System S C Cmd Cap) (R : S → S → Prop) : Prop := ...
 
 - `Bisim.refl`
 - `Bisim.trace_left`：左侧 trace 可被右侧逐步模拟；
+- `Bisim.trans`：bisimulation 对关系复合封闭；
 - `bisim_refines_both`：bisimulation 给出双向 `RefinesFrom`。
 
 所以 bisimulation 已经不只是定义，而是能推出 trace 包含。
@@ -123,7 +124,7 @@ structure CapabilityOrder (Cap) where
   trans : ...
 ```
 
-已证 `le_refl`、`le_trans`。它是能力衰减的抽象偏序；具体系统可以实例化为：
+已证 `le_refl`、`le_trans`；`Attenuates` 与 `attenuates_trans` 表示子能力不得超过父能力。它是能力衰减的抽象偏序；具体系统可以实例化为：
 
 - grant 子集；
 - epoch/token 的单调；
@@ -171,7 +172,8 @@ def replay (l) := l.events.foldl l.apply l.initial
 已证：
 
 - `replay_append`：追加事件后再 replay = 从当前 replay 继续 foldl；
-- `replay_cons`：单事件 cons 的展开。
+- `replay_cons`：单事件 cons 的展开；
+- `replay_snapshot`：从快照前缀状态继续 replay 剩余事件，等于从头 replay 全量。
 
 这是事件溯源的最小代数；快照/压缩/恢复仍需在其上继续定义。
 
@@ -185,8 +187,8 @@ def replay (l) := l.events.foldl l.apply l.initial
 
 ## 8. 下一步
 
-1. `Bisim.trans` / 异步组合下的 bisimulation 保持；
+1. 异步组合下的 bisimulation 保持；
 2. `Fair` + `LeadsTo` 的强/弱公平版本；
 3. serial / supervise / async interleaving；
 4. capability lattice 与 noninterference；
-5. 快照、压缩、崩溃恢复的 replay refinement。
+5. 压缩与崩溃恢复的 replay refinement。

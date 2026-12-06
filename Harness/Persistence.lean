@@ -37,4 +37,21 @@ theorem replay_cons (l : EventLog S E) (e : E) (es : List E) :
         events := es } := by
   simp [EventLog.replay]
 
+
+/-- 日志前缀，用于快照。 -/
+def EventLog.prefix (l : EventLog S E) (n : Nat) : EventLog S E :=
+  { l with events := l.events.take n }
+
+/-- 在快照状态上继续 replay 剩余事件，等于从头 replay 全量。 -/
+theorem replay_snapshot (l : EventLog S E) (n : Nat) :
+    EventLog.replay { l with
+      initial := EventLog.replay (l.prefix n)
+      events := l.events.drop n } =
+      EventLog.replay l := by
+  unfold EventLog.replay EventLog.prefix
+  change List.foldl l.apply
+      (List.foldl l.apply l.initial (List.take n l.events))
+      (List.drop n l.events) = List.foldl l.apply l.initial l.events
+  rw [← List.foldl_append, List.take_append_drop]
+
 end Harness.Persistence

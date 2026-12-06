@@ -131,6 +131,30 @@ theorem bisim_refines_both {m₁ m₂ : System S C Cmd Cap} {R : S → S → Pro
     obtain ⟨s₁', htr₂⟩ := hsym.trace_left htr' s₁ hr
     exact ⟨s₁', htr₂⟩
 
+
+/-- 关系的复合：`a` 经中间状态到 `c`。 -/
+def RComp {S : Type} (R₁₂ R₂₃ : S → S → Prop) : S → S → Prop :=
+  fun a c => ∃ b, R₁₂ a b ∧ R₂₃ b c
+
+/-- Bisimulation 对关系复合封闭。 -/
+theorem Bisim.trans {m₁ m₂ m₃ : System S C Cmd Cap}
+    {R₁₂ R₂₃ : S → S → Prop}
+    (h₁₂ : Bisim m₁ m₂ R₁₂) (h₂₃ : Bisim m₂ m₃ R₂₃) :
+    Bisim m₁ m₃ (RComp R₁₂ R₂₃) := by
+  intro s₁ s₃ h
+  obtain ⟨s₂, h₁₂s, h₂₃s⟩ := h
+  constructor
+  · exact (h₁₂ s₁ s₂ h₁₂s).1.trans (h₂₃ s₂ s₃ h₂₃s).1
+  constructor
+  · intro s₁' c ht
+    obtain ⟨s₂', ht₂, h₁₂', hh₁⟩ := (h₁₂ s₁ s₂ h₁₂s).2.1 s₁' c ht
+    obtain ⟨s₃', ht₃, h₂₃', hh₂⟩ := (h₂₃ s₂ s₃ h₂₃s).2.1 s₂' c ht₂
+    exact ⟨s₃', ht₃, ⟨s₂', h₁₂', h₂₃'⟩, hh₁.trans hh₂⟩
+  · intro s₃' c ht
+    obtain ⟨s₂', ht₂, h₂₃', hh₂⟩ := (h₂₃ s₂ s₃ h₂₃s).2.2 s₃' c ht
+    obtain ⟨s₁', ht₁, h₁₂', hh₁⟩ := (h₁₂ s₁ s₂ h₁₂s).2.2 s₂' c ht₂
+    exact ⟨s₁', ht₁, ⟨s₂', h₁₂', h₂₃'⟩, hh₁.trans hh₂⟩
+
 /-! ## 3. 通用不变量 -/
 
 def Invariant (m : System S C Cmd Cap) (P : S → Prop) : Prop :=
@@ -197,6 +221,17 @@ theorem CapabilityOrder.le_refl (o : CapabilityOrder Cap) (c : Cap) : o.le c c :
 
 theorem CapabilityOrder.le_trans (o : CapabilityOrder Cap) {a b c : Cap}
     (hab : o.le a b) (hbc : o.le b c) : o.le a c :=
+  o.trans a b c hab hbc
+
+/-- 子能力不得超过父能力。 -/
+def Attenuates (o : CapabilityOrder Cap) (child parent : Cap) : Prop :=
+  o.le child parent
+
+theorem attenuates_refl (o : CapabilityOrder Cap) (c : Cap) : Attenuates o c c :=
+  o.refl c
+
+theorem attenuates_trans (o : CapabilityOrder Cap) {a b c : Cap}
+    (hab : Attenuates o a b) (hbc : Attenuates o b c) : Attenuates o a c :=
   o.trans a b c hab hbc
 
 end Harness.Calculus
