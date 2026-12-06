@@ -9,11 +9,11 @@
 - DeepSeek Harness：everything is a plugin，事件日志是唯一事实来源。
 - Codex：模型提出动作，harness 用 execpolicy + sandbox + approval 裁决。
 - ZCode：per-invocation 的 Bash 权限、异步 permission broker、plan mode。
-- Orca / Multica / Paperclip / T3 Code：agent 编排系统——Run/Task/Dispatch、issue/squad、
+- Orca / Multica / Paperclip / T3 Code / DeerFlow：agent 编排系统——Run/Task/Dispatch、issue/squad、
   org chart/lease、thread/subagent。
 
-它们不是九个互不相干的实现。前五个是**单 agent 执行框架**，后四个是**多 agent/任务编排系统**；
-把它们放在一起，可以看到同一个反馈回路与同一组调度判定在九个系统里的参数选择。
+它们不是十个互不相干的实现。前五个是**单 agent 执行框架**，后五个是**多 agent/任务编排系统**；
+把它们放在一起，可以看到同一个反馈回路与同一组调度判定在十个系统里的参数选择。
 本文给出共同框架，以及每个组件在 Lean 中证明的定律；编排层的细节另见
 [orchestration.md](orchestration.md)。
 
@@ -388,16 +388,16 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 ### 5.2 编排系统
 
-| | Orca | Multica | Paperclip | T3 Code |
-|---|---|---|---|---|
-| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run |
-| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate |
-| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree |
-| 并发/所有权 | dispatch | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider |
-| 完成权威 | active dispatch | assignee run | epoch + token | provider turn |
-| 决策 | gate | autopilot admission | approval gate | permission mode |
-| 取消 | dispatch / stop | run cancellation | pause holds | parent stop cascade |
-| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator |
+| | Orca | Multica | Paperclip | T3 Code | DeerFlow |
+|---|---|---|---|---|---|
+| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run | Coordinator Task / Worker Run |
+| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate | coordinator decision / worker assignment |
+| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree | `depends_on` / child task DAG |
+| 并发/所有权 | dispatch | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider | capacity queue + execution epoch |
+| 完成权威 | active dispatch | assignee run | epoch + token | provider turn | all current-decision children succeed |
+| 决策 | gate | autopilot admission | approval gate | permission mode | Coordinator 1–8 task plan |
+| 取消 | dispatch / stop | run cancellation | pause holds | parent stop cascade | subtree fence + epoch advance |
+| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator | coordination task/execution ledger |
 
 证明文件与关键定理：
 
@@ -415,6 +415,11 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   `delegated_permission_subset`、`stop_parent_and_child`、
   `t3_ack_after_commit`、`t3_effect_requires_commit`、
   `run_completed_checkpoint_pending`、`handoff_within_cap`。
+- DeerFlow：`ThirdPartyAnalysis/Orchestration/DeerFlow.lean` —
+  `Capacity.admit_wf`、`Capacity.release_fifo`、`total_cap_exhausted`、
+  `same_call_different_dispatch_distinct`、`failed_dep_not_ready`、
+  `decision_no_self_dependency`、`submit_same_idempotent`、
+  `root_success_requires_all`、`cancel_fences_old_epoch`。
 
 ---
 

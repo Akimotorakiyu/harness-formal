@@ -142,7 +142,7 @@ $$
 s_{n+1} = \delta(s_n,\ \pi(\mathrm{get}(\mathrm{adopt}(s_n))))
 $$
 
-四个编排系统是**层间**的：
+五个编排系统是**层间**的：
 
 ```text
 Orchestrator = schedule ∘ admit ∘ own ∘ commit

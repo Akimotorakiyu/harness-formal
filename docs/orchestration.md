@@ -1,6 +1,6 @@
-# Agent 编排：四个系统的形式化
+# Agent 编排：五个系统的形式化
 
-本文件说明 `Harness/Orchestration.lean` 的通用编排组件，以及四个系统如何接入。
+本文件说明 `Harness/Orchestration.lean` 的通用编排组件，以及五个系统如何接入。
 它们都回答同一个问题：**谁在什么时候可以开始、继续、完成或取消一项工作。**
 
 统一视角见 [orchestration-synthesis.md](orchestration-synthesis.md)：
@@ -117,30 +117,58 @@ provider 可切换，event-sourced orchestrator 先提交 event 再执行 effect
 **边界**：没有形式化 provider-native subagent、linked machine 远程执行、
 checkpoint 的 Git ref 实现、持久化 projection、outbox 的恢复语义。
 
-## 6. 四者对照
 
-| | Orca | Multica | Paperclip | T3 Code |
-|---|---|---|---|---|
-| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run |
-| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate |
-| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree |
-| 并发控制 | dispatch 权限 | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider |
-| 完成权威 | active dispatch | assignee run | lease token + assignee | provider turn |
-| 决策 | gate | autopilot admission | approval gate | permission mode |
-| 取消 | dispatch/stop | run cancellation | pause holds | parent stop cascade |
-| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator |
+## 6. DeerFlow
+
+**文件**：`ThirdPartyAnalysis/Orchestration/DeerFlow.lean`
+
+DeerFlow 2.0 的编排分两层：
+
+- **Lead → subagents**：`SubagentExecutionCapacity` 用 running/queue 做准入；
+  `SubagentLimitMiddleware` 同时限制单响应并发与 per-run 总量；
+  delegation ledger 以 `run + call id + AIMessage` 为身份，避免复用 call id 时误去重。
+- **Durable coordination**：batch `depends_on` 只允许 batch 内 key、无环；
+  Coordinator decision 限制 1–8 个任务、依赖必须指向更早的 key；
+  已接受的 decision 幂等且不可改；当前 decision 的所有子任务成功，根任务才成功；
+  取消推进 execution epoch，旧 epoch 的完成被拒绝。
+
+关键定理：
+
+- `Capacity.admit_wf` / `Capacity.release_fifo`：准入后 running/queue 仍在上限内，释放先转给队首 waiter。
+- `total_cap_exhausted`：per-run 总配额耗尽后，截断结果为空。
+- `same_call_different_dispatch_distinct`：同一 call id 的不同 AIMessage 是两次 delegation。
+- `failed_dep_not_ready`：失败依赖阻止 batch item 就绪。
+- `decision_no_self_dependency`：Coordinator 计划内不允许自依赖。
+- `submit_same_idempotent` / `submit_different_conflict`：已接受 decision 幂等且不可改。
+- `root_success_requires_all`：根任务成功要求当前 decision 的所有子任务成功。
+- `cancel_fences_old_epoch`：取消后旧 epoch 的完成被拒绝。
+- `completed_has_no_error` / `noncompleted_has_no_result`：状态契约的终态字段约束。
+
+## 7. 五者对照
+
+| | Orca | Multica | Paperclip | T3 Code | DeerFlow |
+|---|---|---|---|---|---|
+| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run | Coordinator Task / Worker Run |
+| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate | coordinator decision / worker assignment |
+| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree | `depends_on` / child task DAG |
+| 并发控制 | dispatch 权限 | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider | capacity queue + execution epoch |
+| 完成权威 | active dispatch | assignee run | lease token + assignee | provider turn | all current-decision children succeed |
+| 决策 | gate | autopilot admission | approval gate | permission mode | Coordinator 1–8 task plan |
+| 取消 | dispatch/stop | run cancellation | pause holds | parent stop cascade | subtree fence + epoch advance |
+| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator | coordination task/execution ledger |
 
 共同结论：
 
 - **开始不是无条件的**：依赖、gate、预算、并发、租约至少一层会阻止。
 - **完成必须可归属**：Orca 用 dispatch，Multica 用 assignee/run，Paperclip 用 epoch+token，
-  T3 用 parent/provider turn。
+  T3 用 parent/provider turn，DeerFlow 用 execution epoch + 当前 decision。
 - **取消/失败必须可回收**：Orca 的 dispatch 失败回 ready，Multica 的 blocker 解除后重新入队，
-  Paperclip 的 lease 到期 requeue 或 poison-pill，T3 的 stop 级联。
+  Paperclip 的 lease 到期 requeue 或 poison-pill，T3 的 stop 级联，DeerFlow 取消推进 epoch
+  并 fence 旧执行。
 
-## 7. 证明边界
+## 8. 证明边界
 
 - 没有形式化真实数据库事务、HTTP 幂等键、cron 时区、远程网络、进程信号。
-- 没有证明 DAG 的拓扑序存在性；`Dag` 只证明「ready 任务的依赖都已完成」。
+- 没有构造任务 DAG 的显式拓扑列表；`Dag.acyclic_has_topoRank` 只给出拓扑 ranking。
 - 没有形式化 leader election、org chart 的权限继承传递闭包、预算结算公式。
-- 没有把四个系统的 UI/CLI 协议映射到模型；模型只覆盖编排决策的核心状态机。
+- 没有把五个系统的 UI/CLI 协议映射到模型；模型只覆盖编排决策的核心状态机。

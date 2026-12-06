@@ -96,7 +96,7 @@ run(item, S) =
 
 ---
 
-## 4. 九个系统的 `Cap` 统一表
+## 4. 十个系统的 `Cap` 统一表
 
 | 系统 | 单/编排 | `Cap` 形态 | `commit` |
 |---|---|---|---|
@@ -109,8 +109,9 @@ run(item, S) =
 | Multica | 编排 | `assignee + runId` | execution log |
 | Paperclip | 编排 | `claimEpoch + claimToken` | issue events |
 | T3 Code | 编排 | `parent thread + run` | event-sourced journal |
+| DeerFlow | 编排 | `execution epoch + current decision` | coordination task/execution ledger |
 
-统一之后，「完成必须可归属」对九个系统是同一句话：
+统一之后，「完成必须可归属」对十个系统是同一句话：
 
 > **没有当前 `Cap`，`complete` 返回 `none`。**
 
@@ -210,4 +211,4 @@ run(item, S) =
   尚未强制所有 `System` 实例必须使用 `LinearCap`。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
   仍是运行时问题。
-- 九个系统的产品形态、UI、持久化后端、网络协议不在此视角内。
+- 十个系统的产品形态、UI、持久化后端、网络协议不在此视角内。

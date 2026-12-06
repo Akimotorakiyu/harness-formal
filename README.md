@@ -51,11 +51,12 @@ ThirdPartyAnalysis/       # 第三方分析：独立领域证明
   Dsh.lean
   Codex.lean
   ZCode.lean
-  Orchestration/          # 四个编排系统的证明
+  Orchestration/          # 五个编排系统的证明
     Orca.lean
     Multica.lean
     Paperclip.lean
     T3Code.lean
+    DeerFlow.lean
   README.md
 ThirdPartyAnalysis.lean   # 第三方分析库入口
 Harness.lean              # 汇总入口
@@ -95,7 +96,7 @@ $$
 | `PlanAlgebra` | 模式单调 | plan 允许集合 ⊆ 原模式允许集合 |
 
 编排层另有八个组件：`Task`、`Dag`、`Gate`、`Queue`、`Grant`、`Budget`、`handoff`、
-`Journal`，见 [框架总纲 §3](docs/framework.md)；四个编排系统的证明见
+`Journal`，见 [框架总纲 §3](docs/framework.md)；五个编排系统的证明见
 [Agent 编排](docs/orchestration.md)。
 
 ## 实例接线
