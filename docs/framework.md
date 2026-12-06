@@ -18,7 +18,8 @@
 [orchestration.md](orchestration.md)。
 
 框架不声称「所有系统都一样」。它声称：**每个系统都可以通过七个执行接口或八个编排接口
-接入同一个契约，并保留自己最关键的领域不变量。**
+接入同一个契约，并保留自己最关键的领域不变量**；第 4 节进一步把这些接口收束成
+同一个 `System`。
 
 ---
 
@@ -257,9 +258,68 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
 
 ---
 
-## 4. 设计空间：执行与编排
+## 4. 统一 System：单 agent 与编排
 
-### 4.1 执行框架
+`Harness/Unified.lean` 把执行层与编排层收束成同一个守卫式、带线性凭证的状态机：
+
+```lean
+structure System (S C Cmd Cap : Type) where
+  view    : S → C
+  policy  : C → Cmd
+  current : S → Option Cap
+  guard   : S → Cap → Cmd → Prop
+  step    : S → Cap → Cmd → Option (S × Cap)
+  commit  : S → Cmd → S
+  halt    : S → Cmd → Bool
+  step_guard : ∀ s κ c s' κ', step s κ c = some (s', κ') → guard s κ c
+```
+
+一次转移是：
+
+$$
+\frac{\mathrm{guard}(s,\kappa,c)}{(s,\kappa) \xrightarrow{c} (s',\kappa')}
+\qquad
+\mathrm{step}(s,\kappa,c) = \mathrm{some}(s',\kappa')
+$$
+
+没有 `guard` 就返回 `none`。`current` 提供当前凭证：单 agent 是隐式 turn token，
+编排是 dispatch / lease / parent-run。`commit` 把完成写成事件或视图。
+
+回路：
+
+```lean
+def System.tick (m) (s) : Option (S × Cmd)
+def System.run  (m) : Nat → S → S
+```
+
+已证明：
+
+- `run_zero`、`run_stuck_no_cap`、`run_stuck_guard`；
+- `run_halted`：一步 halt 后不再继续；
+- `step_implies_guard`：`step` 成功蕴含 `guard`。
+
+### 4.1 三个实例
+
+| 实例 | `Cap` | `Cmd` | `commit` | 定理 |
+|---|---|---|---|---|
+| 单 agent `Machine` | `Unit`（隐式） | 工具调用 | 恒等/transcript | `machineToSystem`、`Machine.run_eq_system` |
+| 单任务 `Task` | `Unit`（任务自身 epoch+token） | claim / complete / expire | 恒等 | `taskSystem`、`task_claim_step`、`task_stale_complete_none` |
+| 多任务 `Board` | `Unit` | claim / complete / expire | 追加 `BoardEvent` | `boardSystem`、`board_claim_step`、`board_run_halted` |
+
+- `Machine.run_eq_system`：单 agent 的 `Machine.run` 与 `System.run` 在相同 fuel 下完全一致。
+- `boardSystem` 是多任务 board 级实例；它的进展性、顺序公平终止与公平性见
+  [第 3.1 节](#31-进展性终止与公平性)。
+- 单任务与多任务实例都用 `Task` 自身的 `epoch + token` 作为归属凭证；`Cap = Unit`
+  只表示调度层不额外铸造凭证。
+
+统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）与边界见
+[unified-view.md](unified-view.md)。
+
+---
+
+## 5. 设计空间：执行与编排
+
+### 5.1 执行框架
 
 把五个执行框架放在同一张表里：
 
@@ -289,7 +349,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - ZCode：`guard` 先按 AST 提取 required invocation，再 per-invocation 求值；
   `allow` 要求全部覆盖，`deny`/`ask` 任一命中；`ask` 进入 broker，可 `modify` 输入。
 
-### 4.2 编排系统
+### 5.2 编排系统
 
 | | Orca | Multica | Paperclip | T3 Code |
 |---|---|---|---|---|
@@ -321,7 +381,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 ---
 
-## 5. 组合起来的推论
+## 6. 组合起来的推论
 
 把这些组件组合，可以得到几条跨系统的结论：
 
@@ -353,7 +413,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 ---
 
-## 6. 如何接入一个新系统
+## 7. 如何接入一个新系统
 
 1. **定义状态/上下文/动作**，给出 `Machine`（或 `Lens` + `MonotoneStep`）。
 2. **如果上下文是投影**，给出 `LogAlgebra`；证明 `derive` 的三条方程。
@@ -376,7 +436,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 ---
 
-## 7. 证明边界
+## 8. 证明边界
 
 - **不形式化真实运行时**：Rust/TypeScript 调度、异步 fiber、syscall、网络、SQLite 持久化。
 - **不形式化提示词文本**：prompt 内容属于配置/产品，不属于结构定律。
@@ -409,7 +469,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 ---
 
-## 8. 定理索引
+## 9. 定理索引
 
 | 主题 | Lean 定理 |
 |---|---|
@@ -430,6 +490,21 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | gate ask fail closed | `Harness.gateRun_ask_none_no_exec` |
 | gate modify | `Harness.gateRun_modify_input` |
 | plan 子集 | `Harness.PlanAlgebra.plan_subset` |
+
+统一 System：
+
+| 主题 | Lean 定理 |
+|---|---|
+| tick | `Harness.Unified.System.tick` |
+| run | `Harness.Unified.System.run` |
+| 无凭证停住 | `Harness.Unified.run_stuck_no_cap` |
+| guard 失败停住 | `Harness.Unified.run_stuck_guard` |
+| halt 吸收 | `Harness.Unified.run_halted` |
+| step 蕴含 guard | `Harness.Unified.step_implies_guard` |
+| Machine 嵌入 | `Harness.Unified.machineToSystem` |
+| Machine 等价 | `Harness.Unified.Machine.run_eq_system` |
+| 单任务 System | `Harness.Unified.taskSystem` |
+| 多任务 Board System | `Harness.Unified.boardSystem` |
 
 编排层：
 
