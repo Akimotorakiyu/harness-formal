@@ -120,4 +120,20 @@ theorem traceRefinesFrom_trans_eq {m₁ m₂ m₃ : System S C Cmd Cap}
   obtain ⟨s₃, htr₃⟩ := h₂ s s rfl tr s₂ htr₂
   exact ⟨s₃, htr₃⟩
 
+
+/-- 关系的复合。 -/
+def RelComp (R₁ R₂ : S → S → Prop) : S → S → Prop :=
+  fun a c => ∃ b, R₁ a b ∧ R₂ b c
+
+theorem traceRefinesFrom_trans {m₁ m₂ m₃ : System S C Cmd Cap}
+    {R₁ R₂ : S → S → Prop}
+    (h₁ : TraceRefinesFrom m₁ m₂ R₁)
+    (h₂ : TraceRefinesFrom m₂ m₃ R₂) :
+    TraceRefinesFrom m₁ m₃ (RelComp R₁ R₂) := by
+  intro s₁ s₃ h13 tr s₁' htr
+  obtain ⟨s₂, h12, h23⟩ := h13
+  obtain ⟨s₂', htr₂⟩ := h₁ s₁ s₂ h12 tr s₁' htr
+  obtain ⟨s₃', htr₃⟩ := h₂ s₂ s₃ h23 tr s₂' htr₂
+  exact ⟨s₃', htr₃⟩
+
 end Harness.Implementation
