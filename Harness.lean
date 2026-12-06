@@ -4,6 +4,7 @@ import Harness.Unified
 import Harness.Linear
 import Harness.Plugin
 import Harness.Workflow
+import Harness.Calculus
 import Harness.Concurrency
 import Harness.Implementation
 import Harness.Refinement

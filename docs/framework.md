@@ -356,6 +356,12 @@ structure Effect (S) where
 
 ## 4. 统一 System：单 agent 与编排
 
+`Harness/Calculus.lean` 补了 `System` 的语义层：`Trace`、`Refines`、`Bisim`、
+`Invariant`、`Eventually`/`Always`/`LeadsTo`、`CapabilityOrder`。
+`Bisim.trace_left` 证明 bisimulation 保持 trace，
+`invariant_of_step_preserves` 把“单步保持 ⇒ 所有可达状态保持”变成通用定理。
+详见 [unified-theory.md](unified-theory.md)。
+
 `Harness/Unified.lean` 把执行层与编排层收束成同一个守卫式、带线性凭证的状态机：
 
 ```lean

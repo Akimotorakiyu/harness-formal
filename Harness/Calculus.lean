@@ -1,0 +1,202 @@
+import Harness.Unified
+
+/-!
+# 统一理论的基础语义：trace、bisimulation、refinement、invariant、liveness
+
+`Harness/Unified.lean` 给出 `System` 的形状。本文件补它的语义层：
+
+- `Trace`：从某个状态出发的可观察命令序列；
+- `Traces` / `Refines`：行为细化；
+- `Bisim`：两个 System 在关系 `R` 下逐步匹配；
+- `Invariant`：所有可达状态保持的性质；
+- `Eventually` / `Always` / `LeadsTo`：最基本的时间性质；
+- `CapabilityOrder`：能力衰减的偏序骨架。
+
+不包含：概率、真实并发、异步 fiber、外部 I/O 语义。
+-/
+
+namespace Harness.Calculus
+
+open Harness.Unified
+
+/-! ## 1. Trace 语义 -/
+
+inductive Trace (m : System S C Cmd Cap) : S → List Cmd → S → Prop where
+  | nil (s : S) : Trace m s [] s
+  | step {s s' : S} {c : Cmd} {rest : List Cmd} {s'' : S} :
+      m.tick s = some (s', c) →
+      m.halt s' c = false →
+      Trace m s' rest s'' →
+      Trace m s (c :: rest) s''
+  | halt {s s' : S} {c : Cmd} :
+      m.tick s = some (s', c) →
+      m.halt s' c = true →
+      Trace m s [c] s'
+
+def Traces (m : System S C Cmd Cap) (s : S) : List Cmd → Prop :=
+  fun tr => ∃ s', Trace m s tr s'
+
+/-- 从各自初始状态出发，`impl` 的每条 trace 都是 `spec` 的 trace。 -/
+def RefinesFrom (impl spec : System S C Cmd Cap) (s_impl s_spec : S) : Prop :=
+  ∀ tr, Traces impl s_impl tr → Traces spec s_spec tr
+
+/-- 同一初始状态下的 refinement。 -/
+def Refines (impl spec : System S C Cmd Cap) (s : S) : Prop :=
+  RefinesFrom impl spec s s
+
+theorem refines_refl (m : System S C Cmd Cap) (s : S) : Refines m m s := by
+  intro tr h
+  exact h
+
+theorem refines_trans {m₁ m₂ m₃ : System S C Cmd Cap} {s : S}
+    (h₁ : Refines m₁ m₂ s) (h₂ : Refines m₂ m₃ s) : Refines m₁ m₃ s := by
+  intro tr h
+  exact h₂ tr (h₁ tr h)
+
+theorem Trace.nil_traces (m : System S C Cmd Cap) (s : S) :
+    Traces m s [] := ⟨s, Trace.nil s⟩
+
+/-! ## 2. Bisimulation -/
+
+/-- 同一状态/命令/能力类型下的 bisimulation。 -/
+def Bisim (m₁ m₂ : System S C Cmd Cap) (R : S → S → Prop) : Prop :=
+  ∀ s₁ s₂, R s₁ s₂ →
+    (m₁.tick s₁ = none ↔ m₂.tick s₂ = none) ∧
+    (∀ s₁' c, m₁.tick s₁ = some (s₁', c) →
+      ∃ s₂', m₂.tick s₂ = some (s₂', c) ∧ R s₁' s₂' ∧
+        m₁.halt s₁' c = m₂.halt s₂' c) ∧
+    (∀ s₂' c, m₂.tick s₂ = some (s₂', c) →
+      ∃ s₁', m₁.tick s₁ = some (s₁', c) ∧ R s₁' s₂' ∧
+        m₁.halt s₁' c = m₂.halt s₂' c)
+
+theorem Bisim.refl (m : System S C Cmd Cap) : Bisim m m Eq := by
+  intro s₁ s₂ h
+  subst h
+  constructor
+  · rfl
+  constructor
+  · intro s' c ht
+    exact ⟨s', ht, rfl, rfl⟩
+  · intro s' c ht
+    exact ⟨s', ht, rfl, rfl⟩
+
+
+/-- 左侧 trace 可以逐步被右侧模拟，命令序列相同。 -/
+theorem Bisim.trace_left {m₁ m₂ : System S C Cmd Cap} {R : S → S → Prop}
+    (h : Bisim m₁ m₂ R) {s₁ s₁' : S} {tr : List Cmd}
+    (htr : Trace m₁ s₁ tr s₁') :
+    ∀ s₂, R s₁ s₂ → ∃ s₂', Trace m₂ s₂ tr s₂' := by
+  induction htr with
+  | nil s =>
+      intro s₂ _
+      exact ⟨s₂, Trace.nil s₂⟩
+  | step ht hhalt hrest ih =>
+      rename_i s0 s0' c0 rest s0''
+      intro s₂ hr
+      obtain ⟨s₂', ht₂, hr', hh⟩ := (h s0 s₂ hr).2.1 s0' c0 ht
+      have hhalt₂ : m₂.halt s₂' c0 = false := by
+        rw [← hh]
+        exact hhalt
+      obtain ⟨s₂'', htr₂⟩ := ih s₂' hr'
+      exact ⟨s₂'', Trace.step ht₂ hhalt₂ htr₂⟩
+  | halt ht hhalt =>
+      rename_i s0 s0' c0
+      intro s₂ hr
+      obtain ⟨s₂', ht₂, _, hh⟩ := (h s0 s₂ hr).2.1 s0' c0 ht
+      exact ⟨s₂', Trace.halt ht₂ (by rw [← hh]; exact hhalt)⟩
+
+/-- Bisimulation 给出双向 trace 包含。 -/
+theorem bisim_refines_both {m₁ m₂ : System S C Cmd Cap} {R : S → S → Prop}
+    (h : Bisim m₁ m₂ R) {s₁ s₂ : S} (hr : R s₁ s₂) :
+    RefinesFrom m₁ m₂ s₁ s₂ ∧ RefinesFrom m₂ m₁ s₂ s₁ := by
+  constructor
+  · intro tr htr
+    obtain ⟨s₁', htr'⟩ := htr
+    obtain ⟨s₂', htr₂⟩ := h.trace_left htr' s₂ hr
+    exact ⟨s₂', htr₂⟩
+  · have hsym : Bisim m₂ m₁ (fun a b => R b a) := by
+      intro a b hba
+      have hm := h b a hba
+      constructor
+      · exact hm.1.symm
+      constructor
+      · intro a' c ha'
+        obtain ⟨b', hb', hba', hh⟩ := hm.2.2 a' c ha'
+        exact ⟨b', hb', hba', hh.symm⟩
+      · intro b' c hb'
+        obtain ⟨a', ha', hba', hh⟩ := hm.2.1 b' c hb'
+        exact ⟨a', ha', hba', hh.symm⟩
+    intro tr htr
+    obtain ⟨s₂', htr'⟩ := htr
+    obtain ⟨s₁', htr₂⟩ := hsym.trace_left htr' s₁ hr
+    exact ⟨s₁', htr₂⟩
+
+/-! ## 3. 通用不变量 -/
+
+def Invariant (m : System S C Cmd Cap) (P : S → Prop) : Prop :=
+  ∀ n s, P s → P (m.run n s)
+
+def StepPreserves (m : System S C Cmd Cap) (P : S → Prop) : Prop :=
+  ∀ s s' c, m.tick s = some (s', c) → P s → P s'
+
+theorem invariant_of_step_preserves (m : System S C Cmd Cap) (P : S → Prop)
+    (h : StepPreserves m P) : Invariant m P := by
+  intro n s hs
+  induction n generalizing s with
+  | zero => simpa using hs
+  | succ n ih =>
+      rw [System.run_succ]
+      cases ht : m.tick s with
+      | none => simpa [ht] using hs
+      | some p =>
+          obtain ⟨s', c⟩ := p
+          by_cases hh : m.halt s' c
+          · simpa [ht, hh] using h s s' c ht hs
+          · simpa [ht, hh] using ih s' (h s s' c ht hs)
+
+/-! ## 4. 基本时间性质 -/
+
+def Eventually (m : System S C Cmd Cap) (s : S) (P : S → Prop) : Prop :=
+  ∃ n, P (m.run n s)
+
+def Always (m : System S C Cmd Cap) (s : S) (P : S → Prop) : Prop :=
+  ∀ n, P (m.run n s)
+
+def LeadsTo (m : System S C Cmd Cap) (s : S) (P Q : S → Prop) : Prop :=
+  ∀ n, P (m.run n s) → ∃ k, Q (m.run (n + k) s)
+
+theorem Eventually.mono {m : System S C Cmd Cap} {s : S} {P Q : S → Prop}
+    (h : Eventually m s P) (hPQ : ∀ x, P x → Q x) : Eventually m s Q := by
+  obtain ⟨n, hn⟩ := h
+  exact ⟨n, hPQ _ hn⟩
+
+theorem Always.mono {m : System S C Cmd Cap} {s : S} {P Q : S → Prop}
+    (h : Always m s P) (hPQ : ∀ x, P x → Q x) : Always m s Q := by
+  intro n
+  exact hPQ _ (h n)
+
+theorem LeadsTo.trans {m : System S C Cmd Cap} {s : S} {P Q R : S → Prop}
+    (h₁ : LeadsTo m s P Q) (h₂ : LeadsTo m s Q R) : LeadsTo m s P R := by
+  intro n hn
+  obtain ⟨k₁, hk₁⟩ := h₁ n hn
+  obtain ⟨k₂, hk₂⟩ := h₂ (n + k₁) hk₁
+  refine ⟨k₁ + k₂, ?_⟩
+  have hsum : n + (k₁ + k₂) = (n + k₁) + k₂ := by omega
+  rw [hsum]
+  exact hk₂
+
+/-! ## 5. 能力偏序骨架 -/
+
+structure CapabilityOrder (Cap : Type) where
+  le : Cap → Cap → Prop
+  refl : ∀ c, le c c
+  trans : ∀ a b c, le a b → le b c → le a c
+
+theorem CapabilityOrder.le_refl (o : CapabilityOrder Cap) (c : Cap) : o.le c c :=
+  o.refl c
+
+theorem CapabilityOrder.le_trans (o : CapabilityOrder Cap) {a b c : Cap}
+    (hab : o.le a b) (hbc : o.le b c) : o.le a c :=
+  o.trans a b c hab hbc
+
+end Harness.Calculus

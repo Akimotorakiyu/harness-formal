@@ -41,6 +41,7 @@ Harness/
   Implementation.lean     # 实现→抽象 refinement 接口
   Plugin.lean             # 统一插件：精确逆、补偿、不可逆残差
   Workflow.lean           # 任务/业务状态机：分叉合并、并发组、重试、裁决
+  Calculus.lean           # trace/refinement/invariant/liveness 语义
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
     Pi.lean
@@ -69,6 +70,7 @@ docs/
   unified-evaluation.md   # 统一视角下的评价
   plugin-framework.md     # 统一插件框架：可逆/补偿/不可逆
   workflow.md             # 任务/业务状态机与完备性
+  unified-theory.md       # 统一理论的 trace/refinement/invariant/liveness 层
 ```
 
 ## 框架一页
