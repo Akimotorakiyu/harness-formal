@@ -66,6 +66,7 @@ theorem topo_acyclic {d : Dag} {order : List TaskId} (h : topo d order) :
   rintro ⟨t, p⟩
   exact ranked_acyclic (topo_ranked h) t p
 
+
 /-! ## 两个具体例子 -/
 
 /-- 无环例子：`0 → 1 → 2`。 -/
@@ -189,6 +190,64 @@ theorem rankedOn_rank (d : Dag) (hacyc : acyclicOn d) :
 theorem acyclic_has_topoRank (d : Dag) (hacyc : acyclicOn d) :
     ∃ r : TaskId → Nat, rankedOn d r :=
   ⟨rank d, rankedOn_rank d hacyc⟩
+
+/-- 按 ranking 排序任务，得到显式拓扑序。 -/
+noncomputable def topoOrder (d : Dag) (r : TaskId → Nat) : List TaskId :=
+  d.tasks.mergeSort (fun a b => decide (r a ≤ r b))
+
+theorem topo_topoOrder (d : Dag) (r : TaskId → Nat) (hrank : rankedOn d r)
+    (hclosed : ∀ a b, edge d a b → a ∈ d.tasks ∧ b ∈ d.tasks) :
+    topo d (topoOrder d r) := by
+  let le : TaskId → TaskId → Bool := fun a b => decide (r a ≤ r b)
+  have hperm : (topoOrder d r).Perm d.tasks := by
+    unfold topoOrder
+    exact List.mergeSort_perm d.tasks le
+  have hsorted : List.Pairwise (fun a b => r a ≤ r b) (topoOrder d r) := by
+    unfold topoOrder
+    have h := List.pairwise_mergeSort (le := le)
+      (by
+        intro a b c hab hbc
+        simp [le] at hab hbc ⊢
+        omega)
+      (by
+        intro a b
+        by_cases h : r a ≤ r b
+        · simp [le, h]
+        · have h' : r b ≤ r a := by omega
+          simp [le, h, h'])
+      d.tasks
+    simpa [le] using h
+  constructor
+  · exact hperm
+  · intro a b he
+    have hmem := hclosed a b he
+    have hlt : r a < r b := hrank a b hmem.1 hmem.2 he
+    have hai : a ∈ topoOrder d r := (hperm.mem_iff).mpr hmem.1
+    have hbi : b ∈ topoOrder d r := (hperm.mem_iff).mpr hmem.2
+    have hia : List.idxOf a (topoOrder d r) < (topoOrder d r).length :=
+      List.idxOf_lt_length_iff.mpr hai
+    have hib : List.idxOf b (topoOrder d r) < (topoOrder d r).length :=
+      List.idxOf_lt_length_iff.mpr hbi
+    have hgeta : (topoOrder d r)[List.idxOf a (topoOrder d r)] = a :=
+      List.getElem_idxOf hia
+    have hgetb : (topoOrder d r)[List.idxOf b (topoOrder d r)] = b :=
+      List.getElem_idxOf hib
+    by_cases hltidx : List.idxOf a (topoOrder d r) < List.idxOf b (topoOrder d r)
+    · exact hltidx
+    · exfalso
+      have hle : List.idxOf b (topoOrder d r) ≤ List.idxOf a (topoOrder d r) := by
+        omega
+      rcases Nat.lt_or_eq_of_le hle with hltidx | heqidx
+      · have hs := (List.pairwise_iff_getElem.mp hsorted)
+            (List.idxOf b (topoOrder d r)) (List.idxOf a (topoOrder d r)) hib hia hltidx
+        rw [hgetb, hgeta] at hs
+        omega
+      · have hba : b = a := by
+          calc b = (topoOrder d r)[List.idxOf b (topoOrder d r)] := hgetb.symm
+            _ = (topoOrder d r)[List.idxOf a (topoOrder d r)] := by simp [heqidx]
+            _ = a := hgeta
+        subst hba
+        omega
 
 end Harness.Dag
 

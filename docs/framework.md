@@ -596,7 +596,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   对抗性 scheduler 下的终止/公平性未证明。
 - **DAG 拓扑序存在性已证**：`Dag.acyclic_has_topoRank` 在 `acyclicOn`（任务内无环）
   下给出拓扑 ranking，而不是排序后的显式 `order : List TaskId`；`deps` 指向任务外
-  节点不影响 ranking，但显式列表排序仍未给出。
+  节点不影响 ranking，并给出按 ranking 排序的显式拓扑列表 `topoOrder`，`topo_topoOrder` 在依赖边闭合于任务集时证明它是拓扑序。
 - **spawn 分两种**：`spawnRun` 是显式有限深度；`spawnRunWF` 需要 spawn 关系良基。
   无良基性的任意动态 spawn 可以发散（与 `loopSystem` 同理），不能无条件证明。
 - **并发只覆盖所有权/取消/超时**：`concurrent_claim_exclusive` 是 claim 互斥；
