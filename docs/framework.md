@@ -335,6 +335,23 @@ structure Effect (S) where
 把单 agent 与编排统一成同一个递归 `System` 的视角见
 [unified-view.md](unified-view.md)。
 
+
+### 3.3 任务/业务状态机
+
+`Harness/Workflow.lean` 把镜头从框架转到业务任务：
+
+- 单任务状态：`pending / ready / running / retrying / waiting / succeeded / failed / blocked / cancelled / rejected`；
+- 并发组：`startAll` 要么全部启动，要么全不启动；
+- 分叉/合并：`joinReady` 要求 DAG ready 且所有分支 succeeded；
+- 失败/重试：失败进入 retrying 或 failed，retry 推进 epoch；
+- 决策：调研 → 方案 → 裁决 → 接受/拒绝/撤销；
+- 完备性：状态/动作枚举、转移封闭、每个状态都有可达路径。
+
+关键定理：`startAll_some_all_running`、`join_requires_all_branches`、
+`failed_branch_blocks_join`、`retry_requires_retrying`、`retry_increments_epoch`、
+`accept_requires_arbitrating`、`WorkStatus.mem_all`、`reachable_failed`、
+`reachable_revoked`。细节见 [workflow.md](workflow.md)。
+
 ---
 
 ## 4. 统一 System：单 agent 与编排
