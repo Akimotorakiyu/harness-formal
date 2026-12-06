@@ -206,6 +206,11 @@ theorem topoOrder_length (d : Dag) (r : TaskId → Nat) :
     (topoOrder d r).length = d.tasks.length :=
   (topoOrder_perm d r).length_eq
 
+
+theorem topoOrder_nodup (d : Dag) (r : TaskId → Nat)
+    (h : d.tasks.Nodup) : (topoOrder d r).Nodup :=
+  (topoOrder_perm d r).symm.nodup h
+
 theorem topo_topoOrder (d : Dag) (r : TaskId → Nat) (hrank : rankedOn d r)
     (hclosed : ∀ a b, edge d a b → a ∈ d.tasks ∧ b ∈ d.tasks) :
     topo d (topoOrder d r) := by

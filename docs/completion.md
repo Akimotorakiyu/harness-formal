@@ -27,7 +27,7 @@
 | `Harness/Async.lean` | 异步交错、非干扰、公平、取消、命令 trace | `stepCmd`、`AsyncTrace`、`runTrace_trace`、`run_untouched_set`、`AsyncBisimCmd`、`AsyncBisimCmd.step_forward`、`AsyncBisimCmd.toBisim`、`round_robin_infinite`、`roundRobin_infinitelyOften`、`roundRobin_strongFair`、`run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
 | `Harness/Persistence.lean` | event log、action log、replay、快照、compact | `Trace.actionLog_eq`、`actionLog_append`、`replay_snapshot`、`replay_compact` |
 | `Harness/WaitGraph.lean` | wait-for graph 无环 | `ranked_no_cycle`、`no_two_way_edge` |
-| `Harness/Dag.lean` | DAG 拓扑 ranking 与显式拓扑列表 | `acyclic_has_topoRank`、`topoOrder`、`topoOrder_perm`、`topoOrder_length`、`topo_topoOrder`、`acyclic_has_topoOrder` |
+| `Harness/Dag.lean` | DAG 拓扑 ranking 与显式拓扑列表 | `acyclic_has_topoRank`、`topoOrder`、`topoOrder_perm`、`topoOrder_length`、`topoOrder_nodup`、`topo_topoOrder`、`acyclic_has_topoOrder` |
 
 ## 2. 插件与生命周期
 
