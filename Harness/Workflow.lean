@@ -549,6 +549,7 @@ theorem decision_step_revision_monotone (d d' : Decision) (a : DecisionAction)
   · rw [reject_increments_revision d d' h]; omega
   · rw [revoke_increments_revision d d' h]; omega
 
+
 theorem accept_requires_arbitrating (d d' : Decision)
     (h : d.step .accept = some d') : d.stage = .arbitrating := by
   cases hs : d.stage <;> simp [Decision.step, hs] at h ⊢
@@ -696,5 +697,25 @@ theorem DecisionStage.all_reachable (s : DecisionStage) :
   · exact ⟨{}, { stage := .revoked, revision := 2 },
       [.investigate, .plan, .arbitrate, .accept, .revoke],
       by simp [Decision.run, Decision.step]⟩
+
+theorem decision_run_revision_monotone (d d' : Decision)
+    (actions : List DecisionAction)
+    (h : d.run actions = some d') :
+    d.revision ≤ d'.revision := by
+  induction actions generalizing d with
+  | nil =>
+      simp [Decision.run] at h
+      subst h
+      omega
+  | cons a rest ih =>
+      unfold Decision.run at h
+      cases hs : d.step a with
+      | none => simp [hs] at h
+      | some d1 =>
+          simp [hs] at h
+          have h1 := decision_step_revision_monotone d d1 a hs
+          have h2 := ih d1 h
+          omega
+
 
 end Harness.Workflow
