@@ -174,24 +174,141 @@ theorem strong_fair_selected (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat)
 
 /-- 异步 bisimulation：每个组件在关系 `R i` 下逐步匹配。 -/
 def AsyncBisim (a₁ a₂ : AsyncSystem S C Cmd Cap)
-    (R : Nat → AState S → AState S → Prop) : Prop :=
-  ∀ i s₁ s₂, R i s₁ s₂ →
+    (R : Nat → S → S → Prop) : Prop :=
+  ∀ i (s₁ s₂ : AState S), R i (s₁ i) (s₂ i) →
     (a₁.step s₁ i = none ↔ a₂.step s₂ i = none) ∧
     (∀ s₁', a₁.step s₁ i = some s₁' →
-      ∃ s₂', a₂.step s₂ i = some s₂' ∧ R i s₁' s₂') ∧
+      ∃ s₂', a₂.step s₂ i = some s₂' ∧ R i (s₁' i) (s₂' i)) ∧
     (∀ s₂', a₂.step s₂ i = some s₂' →
-      ∃ s₁', a₁.step s₁ i = some s₁' ∧ R i s₁' s₂')
+      ∃ s₁', a₁.step s₁ i = some s₁' ∧ R i (s₁' i) (s₂' i))
+
+/-- 只比较组件 `i` 的 step 结果。 -/
+theorem step_component_same (a : AsyncSystem S C Cmd Cap)
+    (s₁ s₂ : AState S) (i : Nat) (h : s₁ i = s₂ i) :
+    (a.step s₁ i).map (fun s' => s' i) = (a.step s₂ i).map (fun s' => s' i) := by
+  unfold AsyncSystem.step
+  cases hc : a.comp i with
+  | none => simp
+  | some m =>
+      cases ht : m.tick (s₁ i) with
+      | none =>
+          have ht2 : m.tick (s₂ i) = none := by
+            rw [← h]
+            exact ht
+          simp [ht, ht2]
+      | some p =>
+          have ht2 : m.tick (s₂ i) = some p := by
+            rw [← h]
+            exact ht
+          simp [ht, ht2]
 
 theorem AsyncBisim.refl (a : AsyncSystem S C Cmd Cap) :
     AsyncBisim a a (fun _ => Eq) := by
   intro i s₁ s₂ h
-  subst h
+  have hsame : s₁ i = s₂ i := h
   constructor
-  · rfl
+  · -- none iff
+    constructor
+    · intro hnone
+      have hmap := step_component_same a s₁ s₂ i hsame
+      rw [hnone] at hmap
+      cases hs2 : a.step s₂ i with
+      | none => rfl
+      | some s' =>
+          simp [hs2] at hmap
+    · intro hnone
+      have hmap := step_component_same a s₂ s₁ i hsame.symm
+      rw [hnone] at hmap
+      cases hs1 : a.step s₁ i with
+      | none => rfl
+      | some s' =>
+          simp [hs1] at hmap
   constructor
   · intro s' hs
-    exact ⟨s', hs, rfl⟩
+    have hmap := step_component_same a s₁ s₂ i hsame
+    rw [hs] at hmap
+    cases hs2 : a.step s₂ i with
+    | none => simp [hs2] at hmap
+    | some s2' =>
+        simp [hs2] at hmap
+        exact ⟨s2', rfl, hmap⟩
   · intro s' hs
-    exact ⟨s', hs, rfl⟩
+    have hmap := step_component_same a s₂ s₁ i hsame.symm
+    rw [hs] at hmap
+    cases hs1 : a.step s₁ i with
+    | none => simp [hs1] at hmap
+    | some s1' =>
+        simp [hs1] at hmap
+        exact ⟨s1', rfl, hmap.symm⟩
+
+/-- 一步异步 bisimulation 保持关系。 -/
+theorem AsyncBisim.step_preserves
+    {a₁ a₂ : AsyncSystem S C Cmd Cap} {R : Nat → S → S → Prop}
+    (h : AsyncBisim a₁ a₂ R)
+    {s₁ s₂ : AState S} (hR : ∀ i, R i (s₁ i) (s₂ i)) (i : Nat)
+    {s₁' : AState S} (hs : a₁.step s₁ i = some s₁') :
+    ∃ s₂', a₂.step s₂ i = some s₂' ∧ ∀ j, R j (s₁' j) (s₂' j) := by
+  obtain ⟨s₂', hs₂, hRi⟩ := (h i s₁ s₂ (hR i)).2.1 s₁' hs
+  refine ⟨s₂', hs₂, ?_⟩
+  intro j
+  by_cases hji : j = i
+  · subst hji
+    exact hRi
+  · rw [AsyncSystem.step_other a₁ s₁ s₁' i j hji hs,
+        AsyncSystem.step_other a₂ s₂ s₂' i j hji hs₂]
+    exact hR j
+
+theorem AsyncSystem.runN_succ (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat)
+    (n : Nat) (s : AState S) :
+    a.runN sched (n + 1) s =
+      match a.step s (sched n) with
+      | none => s
+      | some s' => a.runN sched n s' := rfl
+
+/-- 按同一调度执行，异步 bisimulation 保持逐组件关系。 -/
+theorem AsyncBisim.runN
+    {a₁ a₂ : AsyncSystem S C Cmd Cap} {R : Nat → S → S → Prop} {sched : Nat → Nat}
+    (h : AsyncBisim a₁ a₂ R) :
+    ∀ n s₁ s₂, (∀ i, R i (s₁ i) (s₂ i)) →
+      ∀ i, R i ((a₁.runN sched n s₁) i) ((a₂.runN sched n s₂) i) := by
+  intro n
+  induction n with
+  | zero =>
+      intro s₁ s₂ hR i
+      exact hR i
+  | succ n ih =>
+      intro s₁ s₂ hR i
+      let j := sched n
+      cases hs : a₁.step s₁ j with
+      | none =>
+          have hnone := (h j s₁ s₂ (hR j)).1.mp hs
+          rw [AsyncSystem.runN_succ, hs, AsyncSystem.runN_succ, hnone]
+          simpa using hR i
+      | some s₁' =>
+          obtain ⟨s₂', hs₂, hR'⟩ := h.step_preserves hR j hs
+          rw [AsyncSystem.runN_succ, hs, AsyncSystem.runN_succ, hs₂]
+          simpa using ih s₁' s₂' hR' i
+
+
+/-- 被选中时确实 enabled；这是强公平 liveness 的第二个前提。 -/
+def EnabledWhenSelected (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat)
+    (s : AState S) (i : Nat) : Prop :=
+  ∀ n, sched n = i → a.enabled (a.runN sched n s) i
+
+/-- 强公平 + 无限 enabled + 选中时 enabled ⇒ 某一步真正执行。 -/
+theorem strong_fair_eventually_steps (a : AsyncSystem S C Cmd Cap)
+    (sched : Nat → Nat) (s : AState S) (i : Nat)
+    (hfair : StrongFair a sched s i)
+    (henabled : ∀ n, ∃ k, a.enabled (a.runN sched (n + k) s) i)
+    (hselected : EnabledWhenSelected a sched s i) :
+    ∃ n, sched n = i ∧ (a.step (a.runN sched n s) i).isSome := by
+  have hinf := strong_fair_selected a sched s i hfair henabled
+  obtain ⟨n, hn⟩ := hinf 0
+  refine ⟨n, by simpa using hn, ?_⟩
+  obtain ⟨m, hm, ht⟩ := hselected n (by simpa using hn)
+  cases htick : m.tick ((a.runN sched n s) i) with
+  | none => simp [htick] at ht
+  | some p =>
+      simp [AsyncSystem.step, hm, htick]
 
 end Harness.Async
