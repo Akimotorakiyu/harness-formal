@@ -277,6 +277,13 @@ def StrongFair (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat) (s : AState S
   (∀ n, ∃ k, a.enabled (a.runN sched (n + k) s) i) →
     InfinitelyOften sched i
 
+
+theorem roundRobin_strongFair (a : AsyncSystem S C Cmd Cap)
+    (width i : Nat) (hi : i < width) (s : AState S) :
+    StrongFair a (roundRobin width) s i := by
+  intro _
+  exact roundRobin_infinitelyOften width i hi
+
 theorem strong_fair_selected (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat)
     (s : AState S) (i : Nat) (h : StrongFair a sched s i)
     (hen : ∀ n, ∃ k, a.enabled (a.runN sched (n + k) s) i) :
