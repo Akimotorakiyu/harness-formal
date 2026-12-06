@@ -231,6 +231,23 @@ theorem cancelled_branch_blocks_join (g : TaskGraph) (f : ForkJoin) (b : TaskId)
   rw [hcancel] at hs
   cases hs
 
+
+/-- 合并动作：在所有分支成功后把 join 任务置为 succeeded。 -/
+def TaskGraph.joinDone (g : TaskGraph) (f : ForkJoin) : TaskGraph :=
+  { g with
+    task := fun id =>
+      if id = f.join then { g.task id with status := .succeeded }
+      else g.task id }
+
+theorem joinDone_join_status (g : TaskGraph) (f : ForkJoin) :
+    ((g.joinDone f).task f.join).status = .succeeded := by
+  simp [TaskGraph.joinDone]
+
+theorem joinDone_other_status (g : TaskGraph) (f : ForkJoin) (id : TaskId)
+    (hid : id ≠ f.join) :
+    (g.joinDone f).task id = g.task id := by
+  simp [TaskGraph.joinDone, hid]
+
 /-! ## 4. 裁决 / 撤销 / 拒绝 -/
 
 inductive DecisionStage where

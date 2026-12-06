@@ -56,6 +56,48 @@ theorem refines_trans {m₁ m₂ m₃ : System S C Cmd Cap} {s : S}
 theorem Trace.nil_traces (m : System S C Cmd Cap) (s : S) :
     Traces m s [] := ⟨s, Trace.nil s⟩
 
+
+/-- trace 的执行步数与 `run` 一致：trace 长度 n 时，run n 到达同一状态。 -/
+theorem Trace.run_eq {m : System S C Cmd Cap} {s s' : S} {tr : List Cmd}
+    (h : Trace m s tr s') :
+    ∃ n, n = tr.length ∧ m.run n s = s' := by
+  induction h with
+  | nil =>
+      exact ⟨0, rfl, rfl⟩
+  | step ht hhalt hrest ih =>
+      obtain ⟨n, hn, hrun⟩ := ih
+      refine ⟨n + 1, ?_, ?_⟩
+      · simp [hn, List.length_cons]
+      · rw [System.run_succ, ht]
+        simp [hhalt, hrun]
+  | halt ht hhalt =>
+      refine ⟨1, rfl, ?_⟩
+      rw [System.run_succ, ht]
+      simp [hhalt]
+
+/-- `run n` 产生一条长度不超过 n 的 trace，到达其最终状态。 -/
+theorem run_trace (m : System S C Cmd Cap) :
+    ∀ n s, ∃ tr s', Trace m s tr s' ∧ tr.length ≤ n := by
+  intro n
+  induction n with
+  | zero =>
+      intro s
+      exact ⟨[], s, Trace.nil s, by simp⟩
+  | succ n ih =>
+      intro s
+      cases ht : m.tick s with
+      | none =>
+          exact ⟨[], s, Trace.nil s, by simp⟩
+      | some p =>
+          obtain ⟨s', c⟩ := p
+          by_cases hhalt : m.halt s' c
+          · exact ⟨[c], s', Trace.halt ht hhalt, by simp⟩
+          · have hfalse : m.halt s' c = false := by simpa using hhalt
+            obtain ⟨tr, s'', htr, hlen⟩ := ih s'
+            refine ⟨c :: tr, s'', Trace.step ht hfalse htr, ?_⟩
+            simp [hlen]
+
+
 /-! ## 2. Bisimulation -/
 
 /-- 同一状态/命令/能力类型下的 bisimulation。 -/
@@ -233,5 +275,36 @@ theorem attenuates_refl (o : CapabilityOrder Cap) (c : Cap) : Attenuates o c c :
 theorem attenuates_trans (o : CapabilityOrder Cap) {a b c : Cap}
     (hab : Attenuates o a b) (hbc : Attenuates o b c) : Attenuates o a c :=
   o.trans a b c hab hbc
+
+/-- 用父能力上限约束一个 System：step 只在能力仍 attenuate 父能力时执行。 -/
+noncomputable def capGuardedSystem (m : System S C Cmd Cap) (o : CapabilityOrder Cap)
+    (parent : Cap) : System S C Cmd Cap where
+  view := m.view
+  policy := m.policy
+  current := m.current
+  guard s κ c := m.guard s κ c ∧ Attenuates o κ parent
+  step s κ c := by
+    classical
+    exact if Attenuates o κ parent then m.step s κ c else none
+  commit := m.commit
+  halt := m.halt
+  step_guard := by
+    classical
+    intro s κ c s' κ' h
+    by_cases hatt : Attenuates o κ parent
+    · simp [hatt] at h
+      exact ⟨m.step_guard s κ c s' κ' h, hatt⟩
+    · simp [hatt] at h
+
+theorem capGuarded_step_attenuates (m : System S C Cmd Cap) (o : CapabilityOrder Cap)
+    (parent : Cap) (s : S) (κ : Cap) (c : Cmd) (s' : S) (κ' : Cap)
+    (h : (capGuardedSystem m o parent).step s κ c = some (s', κ')) :
+    Attenuates o κ parent := by
+  classical
+  unfold capGuardedSystem at h
+  by_cases hatt : Attenuates o κ parent
+  · exact hatt
+  · simp [hatt] at h
+
 
 end Harness.Calculus

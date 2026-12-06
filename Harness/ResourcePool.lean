@@ -174,4 +174,70 @@ theorem release_service_progress (p p' : Pool) (a w : AgentId) (ws : List AgentI
   rw [hwait]
   exact hprog
 
+
+inductive RequestResult where
+  | granted (p : Pool)
+  | queued (p : Pool)
+
+/-- 端到端请求：有槽则 grant，否则 enqueue。 -/
+def Pool.request (p : Pool) (a : AgentId) : RequestResult :=
+  match p.admit a with
+  | some p' => .granted p'
+  | none => .queued (p.enqueue a)
+
+theorem request_granted_wf (p p' : Pool) (a : AgentId)
+    (hwf : p.wf) (h : p.request a = .granted p') : p'.wf := by
+  unfold Pool.request at h
+  split at h
+  · rename_i p0 hadmit
+    simp at h
+    subst h
+    exact admit_wf p p0 a hwf hadmit
+  · simp at h
+
+theorem enqueue_wf (p : Pool) (a : AgentId) (hwf : p.wf) : (p.enqueue a).wf := by
+  by_cases hmem : a ∈ p.holders ∨ a ∈ p.waiters
+  · simpa [Pool.enqueue, hmem] using hwf
+  · simpa [Pool.enqueue, hmem, Pool.wf] using hwf
+
+theorem request_queued_wf (p p' : Pool) (a : AgentId)
+    (hwf : p.wf) (h : p.request a = .queued p') : p'.wf := by
+  unfold Pool.request at h
+  split at h
+  · simp at h
+  · rename_i p0 hadmit
+    simp at h
+    subst h
+    exact enqueue_wf p a hwf
+
+/-- 释放并服务队首。 -/
+def Pool.service (p : Pool) (a : AgentId) : Option Pool :=
+  match p.release a with
+  | none => none
+  | some p' => some p'.grantHead
+
+theorem service_wf (p p' : Pool) (a : AgentId)
+    (hwf : p.wf) (h : p.service a = some p') : p'.wf := by
+  unfold Pool.service at h
+  split at h
+  · simp at h
+  · rename_i p0 hrel
+    simp at h
+    subst h
+    apply grantHead_wf
+    exact release_wf p p0 a hwf hrel
+
+
+theorem service_progress (p p' : Pool) (a w : AgentId) (ws : List AgentId)
+    (hwf : p.wf) (hcap : 0 < p.capacity) (hmem : a ∈ p.holders)
+    (h : p.service a = some p') (hwait : p.waiters = w :: ws) :
+    p'.waiters.length < p.waiters.length := by
+  unfold Pool.service at h
+  cases hrel : p.release a with
+  | none => simp [hrel] at h
+  | some p0 =>
+      simp [hrel] at h
+      subst h
+      exact release_service_progress p p0 a w ws hwf hcap hmem hrel hwait
+
 end Harness.ResourcePool

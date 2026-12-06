@@ -101,6 +101,63 @@ theorem cancel_or_step (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
   · intro s' h
     exact cancel_after_step_none a s s' i h
 
+
+/-- 带命令的异步 step，用于 trace；`step` 是它的投影。 -/
+def AsyncSystem.stepCmd (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
+    Option (AState S × Cmd) :=
+  match a.comp i with
+  | none => none
+  | some m =>
+      match m.tick (s i) with
+      | none => none
+      | some (s', c) => some (fun j => if j = i then s' else s j, c)
+
+theorem stepCmd_fst (a : AsyncSystem S C Cmd Cap) (s : AState S) (i : Nat) :
+    (a.stepCmd s i).map Prod.fst = a.step s i := by
+  unfold AsyncSystem.stepCmd AsyncSystem.step
+  cases hc : a.comp i with
+  | none => simp
+  | some m =>
+      cases ht : m.tick (s i) with
+      | none => simp [ht]
+      | some p =>
+          obtain ⟨s', c⟩ := p
+          simp [ht]
+
+inductive AsyncTrace (a : AsyncSystem S C Cmd Cap) :
+    AState S → List (Nat × Cmd) → AState S → Prop where
+  | nil (s : AState S) : AsyncTrace a s [] s
+  | step {s s' : AState S} {i : Nat} {c : Cmd} {rest : List (Nat × Cmd)} {s'' : AState S} :
+      a.stepCmd s i = some (s', c) →
+      AsyncTrace a s' rest s'' →
+      AsyncTrace a s ((i, c) :: rest) s''
+
+/-- 按调度执行，返回最终状态和实际命令 trace。 -/
+def AsyncSystem.runTrace (a : AsyncSystem S C Cmd Cap) :
+    List Nat → AState S → AState S × List (Nat × Cmd)
+  | [], s => (s, [])
+  | i :: rest, s =>
+      match a.stepCmd s i with
+      | none => (s, [])
+      | some (s', c) =>
+          let r := a.runTrace rest s'
+          (r.1, (i, c) :: r.2)
+
+theorem runTrace_trace (a : AsyncSystem S C Cmd Cap) :
+    ∀ sched s, AsyncTrace a s (a.runTrace sched s).2 (a.runTrace sched s).1 := by
+  intro sched
+  induction sched with
+  | nil => intro s; exact AsyncTrace.nil s
+  | cons i rest ih =>
+      intro s
+      unfold AsyncSystem.runTrace
+      cases hs : a.stepCmd s i with
+      | none => simp; exact AsyncTrace.nil s
+      | some p =>
+          obtain ⟨s', c⟩ := p
+          simp
+          exact AsyncTrace.step hs (ih s')
+
 /-- 按调度序列执行。 -/
 def AsyncSystem.run (a : AsyncSystem S C Cmd Cap) :
     List Nat → AState S → AState S

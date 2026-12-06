@@ -502,6 +502,7 @@ theorem irreversible_not_restored (t : NestedPlugin S)
 
 end NestedPlugin
 
+
 /-! ## 嵌套生命周期：父不能在子还活着时 dispose -/
 
 inductive RuntimeTree (S : Type) where
@@ -509,6 +510,56 @@ inductive RuntimeTree (S : Type) where
   | node (r : PluginRuntime S) (left right : RuntimeTree S)
 
 namespace RuntimeTree
+
+/-- 单个插件的实际启动：start -> activate。 -/
+def startRuntime (r : PluginRuntime S) : Option (PluginRuntime S) :=
+  match r.step .start with
+  | none => none
+  | some r1 => r1.step .activate
+
+/-- 单个插件的实际停止：stop -> dispose。 -/
+def stopRuntime (r : PluginRuntime S) : Option (PluginRuntime S) :=
+  match r.step .stop with
+  | none => none
+  | some r1 => r1.step .dispose
+
+/-- 树启动：父 start/activate，再左、右子树。 -/
+def start : RuntimeTree S → Option (RuntimeTree S)
+  | leaf r => (startRuntime r).map RuntimeTree.leaf
+  | node r l r2 =>
+      match startRuntime r, l.start, r2.start with
+      | some r1, some l', some r3 => some (RuntimeTree.node r1 l' r3)
+      | _, _, _ => none
+
+/-- 树停止：左、右子树先 stop/dispose，再父。 -/
+def stop : RuntimeTree S → Option (RuntimeTree S)
+  | leaf r => (stopRuntime r).map RuntimeTree.leaf
+  | node r l r2 =>
+      match l.stop, r2.stop, stopRuntime r with
+      | some l', some r3, some r1 => some (RuntimeTree.node r1 l' r3)
+      | _, _, _ => none
+
+theorem step_activate_enters_active (r r' : PluginRuntime S)
+    (h : r.step .activate = some r') : r'.status = .active := by
+  cases hs : r.status <;> simp [PluginRuntime.step, hs] at h
+  · subst r'
+    rfl
+
+theorem startRuntime_active (r r' : PluginRuntime S)
+    (h : startRuntime r = some r') : r'.status = .active := by
+  unfold startRuntime at h
+  cases hs : r.step .start with
+  | none => simp [hs] at h
+  | some r1 =>
+      simp [hs] at h
+      exact step_activate_enters_active r1 r' h
+
+theorem start_leaf_active (r r' : PluginRuntime S)
+    (h : (RuntimeTree.leaf r).start = some (RuntimeTree.leaf r')) :
+    r'.status = .active := by
+  simp [RuntimeTree.start] at h
+  exact startRuntime_active r r' h
+
 
 def allDisposed : RuntimeTree S → Bool
   | leaf r => decide (r.status = .disposed)

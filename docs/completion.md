@@ -20,9 +20,9 @@
 | 文件 | 内容 | 关键定理 |
 |---|---|---|
 | `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
-| `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Bisim.trace_left`、`Bisim.trans`、`invariant_of_step_preserves` |
+| `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trans`、`invariant_of_step_preserves` |
 | `Harness/Composition.lean` | lockstep product | `productStep_guard`、`product_halt` |
-| `Harness/Async.lean` | 异步交错、非干扰、公平、取消 | `run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
+| `Harness/Async.lean` | 异步交错、非干扰、公平、取消、命令 trace | `stepCmd`、`AsyncTrace`、`runTrace_trace`、`run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
 | `Harness/Persistence.lean` | event log、replay、快照、compact | `replay_snapshot`、`replay_compact` |
 | `Harness/WaitGraph.lean` | wait-for graph 无环 | `ranked_no_cycle`、`no_two_way_edge` |
 
@@ -38,6 +38,7 @@
 | reactive 激活 | `activate_some_requires` |
 | 启动/停止顺序 | `startOrder_node`、`stopOrder_node`、`startTrace_node`、`stopTrace_node` |
 | 子先父后 dispose | `dispose_blocked_by_active_left/right` |
+| 实际树启动/停止 | `RuntimeTree.start`、`RuntimeTree.stop`、`start_leaf_active` |
 
 ## 3. 任务与业务状态
 
@@ -47,7 +48,7 @@
 | 转移封闭 | `WorkTask.step_status_mem`、`decision_step_stage_mem` |
 | 状态可达 | `reachable_pending` … `reachable_revoked` |
 | 并发组原子启动 | `startAll_some_all_running` |
-| 分叉合并 | `join_requires_all_branches`、`failed_branch_blocks_join` |
+| 分叉合并 | `join_requires_all_branches`、`failed_branch_blocks_join`、`joinDone_join_status` |
 | 失败/重试 | `fail_enters_retry_or_failed`、`retry_increments_epoch` |
 | 裁决 | `accept_requires_arbitrating`、`reject_after_accept_none` |
 
@@ -58,7 +59,7 @@
 | 独占竞态 | `exclusive_race_no_two_winners` |
 | 不可重入 | `holder_cannot_acquire` |
 | 释放转移 | `release_transfers_to_head` |
-| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf` |
+| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf`、`request_granted_wf`、`request_queued_wf`、`service_wf`、`service_progress` |
 | 队首服务 | `grantHead_serves`、`grantHead_progress`、`release_service_progress` |
 | 有序获取无死锁 | `ordered_no_two_way_deadlock` |
 | wait-for graph 无环 | `ranked_no_cycle` |
@@ -75,3 +76,4 @@
 
 - `lake build`：75 jobs
 - `grep -RIn "sorry" Harness`：无结果
+- 新增：trace↔run、异步命令 trace、资源请求/服务、join 动作、实际树启动/停止、能力守卫

@@ -66,4 +66,5 @@ theorem product_halt (m₁ : System S₁ C₁ Cmd₁ Cap₁)
     (m₂ : System S₂ C₂ Cmd₂ Cap₂) (p : S₁ × S₂) (c : Cmd₁ × Cmd₂) :
     (product m₁ m₂).halt p c = (m₁.halt p.1 c.1 && m₂.halt p.2 c.2) := rfl
 
+
 end Harness.Composition
