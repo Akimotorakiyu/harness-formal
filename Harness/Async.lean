@@ -314,6 +314,40 @@ theorem AsyncBisimCmd.step_forward {a₁ a₂ : AsyncSystem S C Cmd Cap}
   rw [← stepCmd_fst a₂ s₂ i]
   exact Option.map_eq_some_iff.mpr ⟨(s₂', c), h₂, rfl⟩
 
+
+/-- 双方命令敏感模拟 + 对称关系 ⇒ 异步 bisimulation。 -/
+theorem AsyncBisimCmd.toBisim {a₁ a₂ : AsyncSystem S C Cmd Cap}
+    {R : Nat → S → S → Prop}
+    (h₁₂ : AsyncBisimCmd a₁ a₂ R) (h₂₁ : AsyncBisimCmd a₂ a₁ R)
+    (hsym : ∀ i a b, R i a b → R i b a) :
+    AsyncBisim a₁ a₂ R := by
+  intro i s₁ s₂ hR
+  constructor
+  · constructor
+    · intro hnone
+      cases h₂ : a₂.step s₂ i with
+      | none => rfl
+      | some s₂' =>
+          obtain ⟨s₁', h₁, _⟩ :=
+            h₂₁.step_forward i s₂ s₁ (hsym i (s₁ i) (s₂ i) hR) s₂' h₂
+          rw [hnone] at h₁
+          cases h₁
+    · intro hnone
+      cases h₁ : a₁.step s₁ i with
+      | none => rfl
+      | some s₁' =>
+          obtain ⟨s₂', h₂, _⟩ :=
+            h₁₂.step_forward i s₁ s₂ hR s₁' h₁
+          rw [hnone] at h₂
+          cases h₂
+  · constructor
+    · intro s₁' h₁
+      exact h₁₂.step_forward i s₁ s₂ hR s₁' h₁
+    · intro s₂' h₂
+      obtain ⟨s₁', h₁, hR'⟩ :=
+        h₂₁.step_forward i s₂ s₁ (hsym i (s₁ i) (s₂ i) hR) s₂' h₂
+      exact ⟨s₁', h₁, hsym i (s₂' i) (s₁' i) hR'⟩
+
 theorem stepCmd_component_same (a : AsyncSystem S C Cmd Cap)
     (s₁ s₂ : AState S) (i : Nat) (h : s₁ i = s₂ i) :
     (a.stepCmd s₁ i).map (fun p => (p.1 i, p.2)) =
