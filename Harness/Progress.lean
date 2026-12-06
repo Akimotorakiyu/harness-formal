@@ -138,4 +138,72 @@ theorem spawnRun_length_pos (m : System S C Cmd Cap) (spawn : S → List S)
   | zero => simp [spawnRun]
   | succ n => simp [spawnRun]
 
+
+/-! ## Well-founded spawn：无界但良基的递归 -/
+
+/-- 若 spawn 关系良基，递归 spawn 的终止由 `WellFounded.fix` 保证。 -/
+noncomputable def spawnRunWF (m : System S C Cmd Cap) (spawn : S → List S)
+    (h : WellFounded (fun s' s => s' ∈ spawn s)) (fuel : S → Nat) (s : S) : List S :=
+  h.fix (C := fun _ => List S)
+    (fun s rec =>
+      m.run (fuel s) s ::
+        (spawn s).attach.flatMap (fun x => rec x.1 x.2))
+    s
+
+theorem spawnRunWF_unfold (m : System S C Cmd Cap) (spawn : S → List S)
+    (h : WellFounded (fun s' s => s' ∈ spawn s)) (fuel : S → Nat) (s : S) :
+    spawnRunWF m spawn h fuel s =
+      m.run (fuel s) s ::
+        (spawn s).attach.flatMap (fun x => spawnRunWF m spawn h fuel x.1) := by
+  unfold spawnRunWF
+  rw [WellFounded.fix_eq]
+
+/-- 良基 spawn 的结果至少包含当前节点的局部运行。 -/
+theorem spawnRunWF_length_pos (m : System S C Cmd Cap) (spawn : S → List S)
+    (h : WellFounded (fun s' s => s' ∈ spawn s)) (fuel : S → Nat) (s : S) :
+    0 < (spawnRunWF m spawn h fuel s).length := by
+  rw [spawnRunWF_unfold]
+  simp
+
+
+/-! ## 为什么「任意 policy 都终止」不能无条件证明 -/
+
+/-- 永远执行、永不 halt 的极小系统。 -/
+def loopSystem : System Unit Unit Unit Unit where
+  view _ := ()
+  policy _ := ()
+  current _ := some ()
+  guard _ _ _ := True
+  step s _ _ := some (s, ())
+  commit s _ := s
+  halt _ _ := false
+  step_guard := by intro s κ c s' κ' h; trivial
+
+@[simp] theorem loopSystem_tick : loopSystem.tick () = some ((), ()) := rfl
+
+theorem loopSystem_run (n : Nat) : loopSystem.run n () = () := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+      rw [System.run_succ, loopSystem_tick]
+
+/-- 无条件终止命题。 -/
+def AlwaysHalts (m : System Unit Unit Unit Unit) : Prop :=
+  ∃ k, m.tick (m.run k ()) = none ∨
+    (∃ s' c, m.tick (m.run k ()) = some (s', c) ∧ m.halt s' c = true)
+
+theorem loopSystem_not_alwaysHalts : ¬ AlwaysHalts loopSystem := by
+  rintro ⟨k, h | ⟨s', c, htick, hhalt⟩⟩
+  · rw [loopSystem_run] at h
+    cases h
+  · rw [loopSystem_run] at htick
+    simp [loopSystem] at hhalt
+
+/-- 因此不存在「任意 System 都终止」的无条件定理。 -/
+theorem not_all_systems_halt : ¬ ∀ m : System Unit Unit Unit Unit, AlwaysHalts m := by
+  intro h
+  exact loopSystem_not_alwaysHalts (h loopSystem)
+
 end Harness.Progress
+
+

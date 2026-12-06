@@ -266,6 +266,10 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
   都 `completed`，即顺序公平调度不饿死任务。
 - **有限深度 spawn**：`spawnRun` 的深度是显式 fuel；`spawnRun_length_pos` 证明每个深度
   的结果非空，结构递归保证有限深度内终止。
+- **良基 spawn**：`spawnRunWF` 用 `WellFounded.fix` 处理无界但良基的 spawn 关系；
+  `spawnRunWF_unfold` 给出展开方程，`spawnRunWF_length_pos` 给出结果非空。
+- **任意 policy 不总是终止**：`loopSystem` 永不 halt，`not_all_systems_halt` 证明
+  「所有 `System` 都终止」这个无条件命题是假的；终止必须依赖 ranking/公平策略。
 - **DAG 环检测与拓扑序存在性**：`Dag.ranked_acyclic`、`Dag.cycle_no_rank`；
   `Dag.topo_acyclic` 证明有拓扑序证书的 DAG 无环。`Dag.acyclic_has_topoRank`
   证明：若 `deps` 闭合在 `tasks` 内且有限任务图无环，则存在拓扑 ranking `rank d`
@@ -500,7 +504,8 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - **DAG 拓扑序存在性已证但带闭合前提**：`Dag.acyclic_has_topoRank` 要求
   `∀ t ∈ d.tasks, ∀ x ∈ d.deps t, x ∈ d.tasks`；它给出拓扑 ranking，而不是排序后的
   显式 `order : List TaskId`。`deps` 可指向任务外节点的场景未覆盖。
-- **spawn 只证有限深度**：`spawnRun` 的深度参数是显式 fuel；无界递归 spawn 的终止未证。
+- **spawn 分两种**：`spawnRun` 是显式有限深度；`spawnRunWF` 需要 spawn 关系良基。
+  无良基性的任意动态 spawn 可以发散（与 `loopSystem` 同理），不能无条件证明。
 - **并发只覆盖所有权/取消/超时**：`concurrent_claim_exclusive` 是 claim 互斥；
   完整并发交错、取消时序、超时竞态与活性仍未建模。
 - **线性凭证已建模但未强制**：`Harness/Linear.lean` 证明 `LinearCap` 不复制、不二次消费，
@@ -561,6 +566,8 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | ranking 终止 | `Harness.Progress.run_terminates_of_rank` |
 | 公平 run | `Harness.Progress.fair_run_fair` |
 | 有限深度 spawn | `Harness.Progress.spawnRun_length_pos` |
+| 良基 spawn | `Harness.Progress.spawnRunWF_unfold` |
+| 任意 policy 不总终止 | `Harness.Progress.not_all_systems_halt` |
 | DAG 拓扑序 ⇒ 无环 | `Harness.Dag.topo_acyclic` |
 | DAG 环 ⇒ 无 ranking | `Harness.Dag.cycle_no_rank` |
 | 无环 DAG 有拓扑 ranking | `Harness.Dag.acyclic_has_topoRank` |

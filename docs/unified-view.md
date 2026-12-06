@@ -168,7 +168,8 @@ run(item, S) =
   `taskCap_claim` / `taskCap_complete_none` 把 `Task` 的 `epoch + token` 接成凭证，
   `claim_blocks_other` 证明 claim 后另一个 agent 不能再 claim。
 - **扩展证明**：`Harness/Progress.lean` 的 `run_terminates_of_rank`（ranking 终止）、
-  `fair_run_fair`（顺序公平）、`spawnRun`（有限深度递归）；`Harness/Dag.lean` 的
+  `fair_run_fair`（顺序公平）、`spawnRun`（有限深度递归）、`spawnRunWF`
+  （良基无界 spawn）、`not_all_systems_halt`（任意 policy 终止是假命题）；`Harness/Dag.lean` 的
   `topo_acyclic` / `cycle_no_rank` / `acyclic_has_topoRank`；`Harness/Refinement.lean` 的
   `finishWithEvents_events`、`fair_tick_refines_boardSteps`、`board_claim_refines_task`；
   `Harness/Concurrency.lean` 的取消/超时围栏；`Harness/Implementation.lean` 的
