@@ -216,7 +216,7 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 
 ## 10. 当前边界
 
-- Trace 只记录命令，不记录完整事件/时间；
+- Trace 只记录命令，不记录完整事件/时间；`Trace.actionLog_eq` 已把 trace 命令序列接回 `actionLog`。
 - Bisimulation 已补 trace 保持与传递性，但异步组合下的 bisimulation 保持未证；
 - `Eventually` 只有基本骨架；强/弱公平下的完整 liveness 未证；
 - 有异步交错模型，但没有真实线程、取消竞态、概率调度；

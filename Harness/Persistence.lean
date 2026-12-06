@@ -14,6 +14,8 @@ replay(log) = foldl apply initial events
 
 namespace Harness.Persistence
 
+open Harness.Unified
+
 structure EventLog (S E : Type) where
   initial : S
   apply : S → E → S
@@ -66,5 +68,51 @@ theorem replay_compact (l : EventLog S E) (n : Nat) :
     EventLog.replay (l.compact n) = EventLog.replay l := by
   unfold EventLog.compact
   exact replay_snapshot l n
+
+
+open Harness.Calculus
+
+/-- 只按命令执行的确定性 action step；凭证由当前状态决定。 -/
+def actionStep (m : System S C Cmd Cap) (s : S) (c : Cmd) : Option S :=
+  match m.current s with
+  | none => none
+  | some κ =>
+      match m.step s κ c with
+      | none => none
+      | some (s', _) => some (m.commit s' c)
+
+/-- 命令序列的 action-log replay。 -/
+def actionLog (m : System S C Cmd Cap) (s : S) (cmds : List Cmd) : Option S :=
+  cmds.foldl (fun acc c => acc.bind (fun s => actionStep m s c)) (some s)
+
+theorem tick_actionStep (m : System S C Cmd Cap) (s s' : S) (c : Cmd)
+    (h : m.tick s = some (s', c)) : actionStep m s c = some s' := by
+  unfold System.tick at h
+  unfold actionStep
+  cases hc : m.current s with
+  | none => simp [hc] at h
+  | some κ =>
+      cases hs : m.step s κ (m.policy (m.view s)) with
+      | none => simp [hc, hs] at h
+      | some p =>
+          obtain ⟨s0, κ0⟩ := p
+          simp [hc, hs] at h
+          obtain ⟨hstate, hcmd⟩ := h
+          subst hcmd
+          simp [hs, hstate]
+
+theorem Trace.actionLog_eq (m : System S C Cmd Cap) (h : Trace m s tr s') :
+    actionLog m s tr = some s' := by
+  induction h with
+  | nil => rfl
+  | step ht hhalt hrest ih =>
+      unfold actionLog
+      simp only [List.foldl_cons, Option.bind_some]
+      rw [tick_actionStep m _ _ _ ht]
+      exact ih
+  | halt ht hhalt =>
+      unfold actionLog
+      simp only [List.foldl_cons, List.foldl_nil, Option.bind_some]
+      rw [tick_actionStep m _ _ _ ht]
 
 end Harness.Persistence
