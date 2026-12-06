@@ -125,6 +125,20 @@ theorem retry_requires_retrying (t t' : WorkTask)
     (h : t.step .retry = some t') : t.status = .retrying := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h ⊢
 
+
+theorem fail_increments_attempts (t t' : WorkTask)
+    (h : t.step .fail = some t') : t'.attempts = t.attempts + 1 := by
+  cases hs : t.status <;> simp [WorkTask.step, hs] at h
+  · split at h <;> simp at h
+    · subst t'; rfl
+    · subst t'; rfl
+
+theorem retry_preserves_attempts (t t' : WorkTask)
+    (h : t.step .retry = some t') : t'.attempts = t.attempts := by
+  cases hs : t.status <;> simp [WorkTask.step, hs] at h
+  subst t'
+  rfl
+
 theorem retry_increments_epoch (t t' : WorkTask)
     (h : t.step .retry = some t') : t'.epoch = t.epoch + 1 := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h
