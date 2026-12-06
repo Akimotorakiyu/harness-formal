@@ -105,6 +105,16 @@ theorem grantHead_wf (p : Pool) (hwf : p.wf) : p.grantHead.wf := by
     · exact hwf
 
 /-- 有槽时，grantHead 把队首转成 holder。 -/
+
+theorem release_capacity (p p' : Pool) (a : AgentId)
+    (h : p.release a = some p') : p'.capacity = p.capacity := by
+  unfold Pool.release at h
+  split at h
+  · simp at h
+    subst h
+    rfl
+  · simp at h
+
 theorem grantHead_serves (p : Pool) (w : AgentId) (ws : List AgentId)
     (hw : p.waiters = w :: ws) (hslot : p.holders.length < p.capacity) :
     p.grantHead.holders = p.holders ++ [w] ∧ p.grantHead.waiters = ws := by
@@ -278,6 +288,31 @@ theorem serviceAny_progress (p p' : Pool)
       have hmem : a ∈ p.holders := by simp [hh]
       exact service_progress p p' a w ws hwf hcap hmem h hw
 
+
+theorem service_capacity (p p' : Pool) (a : AgentId)
+    (h : p.service a = some p') : p'.capacity = p.capacity := by
+  unfold Pool.service at h
+  split at h
+  · simp at h
+  · rename_i p0 hrel
+    simp at h
+    subst h
+    have hcap0 := release_capacity p p0 a hrel
+    unfold Pool.grantHead
+    split
+    · exact hcap0
+    · by_cases hslot : p0.holders.length < p.capacity
+      · simp [hslot, hcap0]
+      · simp [hslot, hcap0]
+
+theorem serviceAny_capacity (p p' : Pool)
+    (h : p.serviceAny = some p') : p'.capacity = p.capacity := by
+  unfold Pool.serviceAny at h
+  cases hh : p.holders with
+  | nil => simp [hh] at h
+  | cons a as =>
+      simp [hh] at h
+      exact service_capacity p p' a h
 
 theorem serviceAny_waiters_empty (p p' : Pool)
     (h : p.serviceAny = some p') (hw : p.waiters = []) :
