@@ -605,7 +605,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   并把 `Task` 的 `epoch + token` 接到凭证上；`System.Cap` 仍是任意类型，尚未要求所有
   `System` 实例必须使用 `LinearCap`。
 - **Persistence 已接 trace**：`Trace.actionLog_eq` 证明 trace 的命令序列 replay 回最终状态；崩溃/网络/事务仍不在模型内。
-- **实现 refinement 只是接口**：`Refines`、`machine_refines_system` 是模型内关系；
+- **实现 refinement 只到接口层**：`Refines`、`TraceRefines`、`ActionRefines`、`machine_refines_system` 是模型内关系；
   Rust/TS 实现到 Lean 的抽取/验证未做。
 
 这些边界不影响结构定律，但意味着「证明通过」不等于「实现无漏洞」。实现正确性仍需要

@@ -1,4 +1,5 @@
 import Harness.Refinement
+import Harness.Persistence
 
 /-!
 # 实现到抽象的 refinement 接口
@@ -13,6 +14,8 @@ refinement，并给出两个已证实例：
 namespace Harness.Implementation
 
 open Harness.Unified
+open Harness.Calculus
+open Harness.Persistence
 open Harness.Orchestration (AgentId)
 
 /-- 同一状态/命令/凭证类型下的行为等价 refinement。 -/
@@ -39,5 +42,32 @@ theorem board_claim_refines_task (b : Board) (id : Nat) (a : AgentId)
     (boardStep b () (.claim id a)).map (fun p => p.1.task id) =
       some (some (t.claim a h)) :=
   Harness.Refinement.board_claim_refines_task b id a t ht h
+
+
+/-- trace 级 refinement：实现系统的每条 trace 都是规格系统的 trace。 -/
+def TraceRefines (impl spec : System S C Cmd Cap) : Prop :=
+  ∀ s tr s', Trace impl s tr s' → Trace spec s tr s'
+
+theorem traceRefines_refl (m : System S C Cmd Cap) : TraceRefines m m := by
+  intro s tr s' h
+  exact h
+
+theorem traceRefines_trans {m₁ m₂ m₃ : System S C Cmd Cap}
+    (h₁ : TraceRefines m₁ m₂) (h₂ : TraceRefines m₂ m₃) : TraceRefines m₁ m₃ := by
+  intro s tr s' h
+  exact h₂ s tr s' (h₁ s tr s' h)
+
+/-- action-log 级 refinement：相同命令序列产生相同最终状态。 -/
+def ActionRefines (impl spec : System S C Cmd Cap) : Prop :=
+  ∀ s cmds, actionLog impl s cmds = actionLog spec s cmds
+
+theorem actionRefines_refl (m : System S C Cmd Cap) : ActionRefines m m := by
+  intro s cmds
+  rfl
+
+theorem actionRefines_trans {m₁ m₂ m₃ : System S C Cmd Cap}
+    (h₁ : ActionRefines m₁ m₂) (h₂ : ActionRefines m₂ m₃) : ActionRefines m₁ m₃ := by
+  intro s cmds
+  rw [h₁, h₂]
 
 end Harness.Implementation
