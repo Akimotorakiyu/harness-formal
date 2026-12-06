@@ -96,4 +96,10 @@ theorem recover_append (l1 l2 : List Txn) :
   unfold recover
   simp
 
+
+theorem recover_sublist (log : List Txn) :
+    (recover log).Sublist log := by
+  unfold recover
+  exact List.filter_sublist
+
 end Harness.Transaction

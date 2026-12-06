@@ -41,4 +41,12 @@ theorem round_robin_liveness (a : AsyncSystem S C Cmd Cap)
   fair_schedule_reaches a (roundRobin width) i s
     (roundRobin_infinitelyOften width i hi) henabled
 
+
+theorem scheduler_bisim_runN {a₁ a₂ : AsyncSystem S C Cmd Cap}
+    {R : Nat → S → S → Prop} {sched : Schedule}
+    (h : AsyncBisim a₁ a₂ R) :
+    ∀ n s₁ s₂, (∀ i, R i (s₁ i) (s₂ i)) →
+      ∀ i, R i ((a₁.runN sched n s₁) i) ((a₂.runN sched n s₂) i) :=
+  AsyncBisim.runN h
+
 end Harness.Scheduler
