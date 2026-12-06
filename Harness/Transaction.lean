@@ -84,6 +84,18 @@ theorem serializable_no_nonrepeatable_read :
 theorem serializable_no_phantom_read :
     allowsPhantomRead .serializable = false := rfl
 
+
+/-- 隔离强度排序：serializable 最强。 -/
+def IsoLevel.strength : IsoLevel → Nat
+  | .readUncommitted => 0
+  | .readCommitted => 1
+  | .repeatableRead => 2
+  | .serializable => 3
+
+theorem serializable_strongest (l : IsoLevel) :
+    IsoLevel.strength l ≤ IsoLevel.strength .serializable := by
+  cases l <;> simp [IsoLevel.strength]
+
 structure Txn where
   id : Nat
   payload : Nat
