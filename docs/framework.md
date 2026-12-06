@@ -249,7 +249,8 @@ ZCode 的 plan mode 接入这个契约：`modeAllows .plan t = true` 蕴含任�
   给出全完成，`board_terminates` 给出终止结果。
 - **`System.run` 终止**：`fairSystem` 是带 `pending` 列表的 state-dependent 公平策略；
   `fair_run_schedule` 证明其 fuel 运行等于 `Board.schedule`，`fair_run_terminates`
-  证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed。
+  证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed；它的 `commit` 恒等，
+  事件追加仍由 `boardSystem` 的 `boardCommit` 负责。
 - **前提**：`b.ids.Nodup`、初始每个任务可 claim、封闭 board（调度期间不新增任务）。
 - **未证明**：任意 `System.policy` 都会终止；动态 `spawn` 下的终止；
   对抗性 scheduler 下的公平性；跨层递归 `run` 的终止。

@@ -158,6 +158,8 @@ run(item, S) =
 - **`System.run` 终止**：`fairSystem` 是带 `pending` 列表的 state-dependent 公平策略；
   `fair_run_schedule` 证明它的 fuel 运行等于 `Board.schedule`，
   `fair_run_terminates` 证明 `fairSystem.run b.ids.length (fairInit b)` 最终全 completed。
+  `fairSystem` 只建模调度层，`commit` 恒等；事件追加仍由 `boardSystem` 的
+  `boardCommit` 负责。
 - **`finish` 合法性**：`claim_then_complete` 证明 claim 后 complete 成功；
   `board_finish_eq_claim_complete` 证明 `finish` 等价于合法的 claim + complete 两步，
   不再绕过 `Task.complete` 的 epoch/token 校验。
