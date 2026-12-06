@@ -31,18 +31,20 @@ lake build
 ```text
 Harness/
   Framework.lean          # 通用框架与定理
-  Instances/              # 五个 harness 的原始/领域证明
-    FreeHand.lean
-    Pi.lean
-    Dsh.lean
-    Codex.lean
-    ZCode.lean
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
     Pi.lean
     Dsh.lean
     Codex.lean
     ZCode.lean
+ThirdPartyAnalysis/       # 第三方分析：五份独立领域证明
+  FreeHand.lean
+  Pi.lean
+  Dsh.lean
+  Codex.lean
+  ZCode.lean
+  README.md
+ThirdPartyAnalysis.lean   # 第三方分析库入口
 Harness.lean              # 汇总入口
 docs/
   framework.md            # 框架总纲
@@ -88,7 +90,7 @@ $$
 | Codex | `GateAlgebra` | `CodexFramework.gateAlgebra`、`deny_wins_maps` |
 | ZCode | `GateAlgebra`、`PlanAlgebra` | `ZCodeFramework.gateAlgebra`、`plan_subset_instance` |
 
-每个 harness 的领域定律仍保留在 `Harness/Instances/`；`Adapters` 只做类型映射和契约实例化，不重写领域证明。
+每个 harness 的领域定律仍保留在 `ThirdPartyAnalysis/`；`Adapters` 只做类型映射和契约实例化，不重写领域证明。
 
 ## 文档
 

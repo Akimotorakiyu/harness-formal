@@ -1,5 +1,5 @@
 import Harness.Framework
-import Harness.Instances.FreeHand
+import ThirdPartyAnalysis.FreeHand
 
 /-! FreeHand 接入通用框架：上下文 lens + 单调 step。 -/
 

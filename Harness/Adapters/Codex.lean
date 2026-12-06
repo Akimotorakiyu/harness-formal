@@ -1,5 +1,5 @@
 import Harness.Framework
-import Harness.Instances.Codex
+import ThirdPartyAnalysis.Codex
 
 /-! Codex 接入通用框架：`Safety` 是 gate 的同步判定。 -/
 

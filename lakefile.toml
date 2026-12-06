@@ -1,6 +1,9 @@
 name = "harness-formal"
 version = "0.1.0"
-defaultTargets = ["Harness"]
+defaultTargets = ["Harness", "ThirdPartyAnalysis"]
 
 [[lean_lib]]
 name = "Harness"
+
+[[lean_lib]]
+name = "ThirdPartyAnalysis"

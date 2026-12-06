@@ -262,7 +262,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 3. **如果注册可逆**，给出 `RegistryAlgebra`；证明 `mount/unmount/lifo`。
 4. **如果有执行门控**，给出 `GateAlgebra`；证明 deny/ask/broker/modify 五条。
 5. **如果有模式**，给出 `PlanAlgebra`；证明 `plan_subset`。
-6. **领域定理**仍放在 `Instances/`；适配层只做类型映射。
+6. **领域定理**仍放在 `ThirdPartyAnalysis/`；适配层只做类型映射。
 
 完成标准：`lake build` 通过，且新增适配层不引入 `sorry`/`axiom`。
 

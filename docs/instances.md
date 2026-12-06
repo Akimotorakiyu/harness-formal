@@ -1,13 +1,13 @@
 # 实例映射与定理索引
 
-本文件说明五个 harness 如何接入 `Harness/Framework.lean`。每个 `Instances/` 文件保留
-领域证明；`Adapters/` 只做类型映射和契约实例化。
+本文件说明五个 harness 如何接入 `Harness/Framework.lean`。`ThirdPartyAnalysis/`（第三方分析）
+保留五个 harness 的独立领域证明；`Adapters/` 只做类型映射和契约实例化。
 
 ---
 
 ## 1. FreeHand
 
-**领域证明**：`Harness/Instances/FreeHand.lean`  
+**领域证明**：`ThirdPartyAnalysis/FreeHand.lean`  
 **适配层**：`Harness/Adapters/FreeHand.lean`  
 **接入组件**：`Lens`、`MonotoneStep`
 
@@ -41,7 +41,7 @@ def monotone (cfg) (elapsed) : Harness.MonotoneStep FreeHand.State FreeHand.Repl
 - `FreeHandFramework.fuel_turn_bound` ← `Harness.MonotoneStep.run_turn_le`
 - `FreeHandFramework.fuel_cost_monotone` ← `Harness.MonotoneStep.run_cost_ge`
 
-### 领域定理（保留在 Instances）
+### 领域定理（保留在 ThirdPartyAnalysis）
 
 - `FreeHand.applyEdit_take` / `applyEdit_drop`：模型编辑前缀 + 框架尾部。
 - `FreeHand.tokens_prune_le`：裁剪不增 token。
@@ -52,7 +52,7 @@ def monotone (cfg) (elapsed) : Harness.MonotoneStep FreeHand.State FreeHand.Repl
 
 ## 2. Pi
 
-**领域证明**：`Harness/Instances/Pi.lean`  
+**领域证明**：`ThirdPartyAnalysis/Pi.lean`  
 **适配层**：`Harness/Adapters/Pi.lean`  
 **接入组件**：`Lens`
 
@@ -74,9 +74,9 @@ def branchLens : Harness.Lens Pi.Session (List Pi.Entry)
 
 Pi 的关键约束不是 lens 律，而是 **store 不可变**；因此适配层额外证明 `put` 只改
 `active`，`store` 保持。领域定理 `Pi.compact_preserves_store`、`Pi.compaction_batch_whole`
-仍在 `Instances/`。
+仍在 `ThirdPartyAnalysis/`。
 
-### 领域定理（保留在 Instances）
+### 领域定理（保留在 ThirdPartyAnalysis）
 
 - `Pi.chain_append`：追加保持分支链。
 - `Pi.compaction_kept_eq`：压缩投影 = 摘要 + `drop firstKept`。
@@ -88,7 +88,7 @@ Pi 的关键约束不是 lens 律，而是 **store 不可变**；因此适配层
 
 ## 3. DeepSeek Harness
 
-**领域证明**：`Harness/Instances/Dsh.lean`  
+**领域证明**：`ThirdPartyAnalysis/Dsh.lean`  
 **适配层**：`Harness/Adapters/Dsh.lean`  
 **接入组件**：`LogAlgebra`、`RegistryAlgebra`
 
@@ -130,7 +130,7 @@ def registryAlgebra : Harness.RegistryAlgebra DSH.Reg
 
 - `DshFramework.lifo_via_framework` ← `registryAlgebra.lifo`
 
-### 领域定理（保留在 Instances）
+### 领域定理（保留在 ThirdPartyAnalysis）
 
 - `DSH.unmount_mount_self`：挂载自己的注册后立即卸载回到原状。
 - `DSH.unmount_comm`：不同 owner 的卸载交换。
@@ -142,7 +142,7 @@ def registryAlgebra : Harness.RegistryAlgebra DSH.Reg
 
 ## 4. OpenAI Codex
 
-**领域证明**：`Harness/Instances/Codex.lean`  
+**领域证明**：`ThirdPartyAnalysis/Codex.lean`  
 **适配层**：`Harness/Adapters/Codex.lean`  
 **接入组件**：`GateAlgebra`
 
@@ -173,7 +173,7 @@ def safetyToCheck : Codex.Safety → Harness.Check
 Codex 的补丁安全是 `assessPatch`；适配层证明它映射到 gate 的三种同步判定，从而
 `deny`/`ask`/`allow` 的框架定律适用。
 
-### 领域定理（保留在 Instances）
+### 领域定理（保留在 ThirdPartyAnalysis）
 
 - `Codex.eval_forbidden` / `compound_forbidden`：deny-wins。
 - `Codex.eval_all_allow`：全部 allow 才 allow。
@@ -187,7 +187,7 @@ Codex 的补丁安全是 `assessPatch`；适配层证明它映射到 gate 的三
 
 ## 5. ZCode
 
-**领域证明**：`Harness/Instances/ZCode.lean`  
+**领域证明**：`ThirdPartyAnalysis/ZCode.lean`  
 **适配层**：`Harness/Adapters/ZCode.lean`  
 **接入组件**：`GateAlgebra`、`PlanAlgebra`
 
@@ -222,7 +222,7 @@ def planAlgebra : Harness.PlanAlgebra ZCode.Mode ZCode.ToolClass
 
 - `ZCodeFramework.plan_subset_instance` ← `planAlgebra.plan_subset`
 
-### 领域定理（保留在 Instances）
+### 领域定理（保留在 ThirdPartyAnalysis）
 
 - `ZCode.deny_if_any` / `ask_if_any` / `allow_requires_all`：per-invocation 求值。
 - `ZCode.compound_partial_still_asks`：部分覆盖仍 ask。
@@ -247,7 +247,7 @@ def planAlgebra : Harness.PlanAlgebra ZCode.Mode ZCode.ToolClass
 | `PlanAlgebra` | — | — | — | — | ✅ `planAlgebra` |
 
 「回路抽象」表示该 harness 的 loop 可以用 `Machine` 描述，但适配层没有为它单独建一个
-record；它的领域 loop 证明仍在 `Instances/`。
+record；它的领域 loop 证明仍在 `ThirdPartyAnalysis/`。
 
 ---
 

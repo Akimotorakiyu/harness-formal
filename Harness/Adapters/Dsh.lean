@@ -1,5 +1,5 @@
 import Harness.Framework
-import Harness.Instances.Dsh
+import ThirdPartyAnalysis.Dsh
 
 /-! DeepSeek Harness 接入通用框架：日志投影 + 可逆插件注册。 -/
 

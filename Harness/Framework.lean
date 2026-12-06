@@ -11,7 +11,7 @@
 6. **GateAlgebra**：同步策略 + 异步 broker 的执行门控，fail-closed。
 7. **PlanAlgebra**：模式格上的单调收紧，plan 绝不比原模式宽。
 
-具体 harness 的证明在 `Harness/Instances/`，它们通过这些结构接入本文件。
+具体 harness 的独立证明在 `ThirdPartyAnalysis/`（第三方分析），通过 `Harness/Adapters/` 接入本文件。
 -/
 
 namespace Harness

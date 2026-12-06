@@ -1,9 +1,9 @@
 import Harness.Framework
-import Harness.Instances.FreeHand
-import Harness.Instances.Pi
-import Harness.Instances.Dsh
-import Harness.Instances.Codex
-import Harness.Instances.ZCode
+import ThirdPartyAnalysis.FreeHand
+import ThirdPartyAnalysis.Pi
+import ThirdPartyAnalysis.Dsh
+import ThirdPartyAnalysis.Codex
+import ThirdPartyAnalysis.ZCode
 import Harness.Adapters.FreeHand
 import Harness.Adapters.Pi
 import Harness.Adapters.Dsh

@@ -1,5 +1,5 @@
 import Harness.Framework
-import Harness.Instances.ZCode
+import ThirdPartyAnalysis.ZCode
 
 /-! ZCode 接入通用框架：broker gate + plan 单调性。 -/
 
