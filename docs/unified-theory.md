@@ -205,7 +205,8 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - `cancel_or_step`：cancel 与 step 竞争只有两种线性化结果；
 - `StrongFair` / `strong_fair_selected`：强公平选择定义；
 - `timeout_step_none`：超时等价于取消；
-- `WaitGraph.ranked_no_cycle`：有序 wait-for graph 无环。
+- `WaitGraph.ranked_no_cycle`：有序 wait-for graph 无环；
+- `AsyncBisim` / `AsyncBisim.refl`：逐组件异步 bisimulation 定义与自反性。
 
 这是异步交错的最小语义；真实线程、取消竞态、概率调度仍不在模型内。
 

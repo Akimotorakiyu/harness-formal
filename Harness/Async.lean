@@ -171,4 +171,27 @@ theorem strong_fair_selected (a : AsyncSystem S C Cmd Cap) (sched : Nat → Nat)
     InfinitelyOften sched i :=
   h hen
 
+
+/-- 异步 bisimulation：每个组件在关系 `R i` 下逐步匹配。 -/
+def AsyncBisim (a₁ a₂ : AsyncSystem S C Cmd Cap)
+    (R : Nat → AState S → AState S → Prop) : Prop :=
+  ∀ i s₁ s₂, R i s₁ s₂ →
+    (a₁.step s₁ i = none ↔ a₂.step s₂ i = none) ∧
+    (∀ s₁', a₁.step s₁ i = some s₁' →
+      ∃ s₂', a₂.step s₂ i = some s₂' ∧ R i s₁' s₂') ∧
+    (∀ s₂', a₂.step s₂ i = some s₂' →
+      ∃ s₁', a₁.step s₁ i = some s₁' ∧ R i s₁' s₂')
+
+theorem AsyncBisim.refl (a : AsyncSystem S C Cmd Cap) :
+    AsyncBisim a a (fun _ => Eq) := by
+  intro i s₁ s₂ h
+  subst h
+  constructor
+  · rfl
+  constructor
+  · intro s' hs
+    exact ⟨s', hs, rfl⟩
+  · intro s' hs
+    exact ⟨s', hs, rfl⟩
+
 end Harness.Async
