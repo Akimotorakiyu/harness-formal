@@ -295,6 +295,25 @@ def AsyncBisimCmd (a₁ a₂ : AsyncSystem S C Cmd Cap)
       ∃ s₂', a₂.stepCmd s₂ i = some (s₂', c) ∧ R i (s₁' i) (s₂' i)
 
 
+
+/-- 命令敏感 bisimulation 给出前向 state simulation。 -/
+theorem AsyncBisimCmd.step_forward {a₁ a₂ : AsyncSystem S C Cmd Cap}
+    {R : Nat → S → S → Prop} (h : AsyncBisimCmd a₁ a₂ R)
+    (i : Nat) (s₁ s₂ : AState S) (hr : R i (s₁ i) (s₂ i)) :
+    ∀ s₁', a₁.step s₁ i = some s₁' →
+      ∃ s₂', a₂.step s₂ i = some s₂' ∧ R i (s₁' i) (s₂' i) := by
+  intro s₁' hstep
+  rw [← stepCmd_fst a₁ s₁ i] at hstep
+  obtain ⟨p, hp, hfst⟩ := Option.map_eq_some_iff.mp hstep
+  obtain ⟨s₁c, c⟩ := p
+  have hs : s₁c = s₁' := by simpa using hfst
+  subst s₁c
+  have hc : a₁.stepCmd s₁ i = some (s₁', c) := hp
+  obtain ⟨s₂', h₂, hR⟩ := h i s₁ s₂ hr c s₁' hc
+  refine ⟨s₂', ?_, hR⟩
+  rw [← stepCmd_fst a₂ s₂ i]
+  exact Option.map_eq_some_iff.mpr ⟨(s₂', c), h₂, rfl⟩
+
 theorem stepCmd_component_same (a : AsyncSystem S C Cmd Cap)
     (s₁ s₂ : AState S) (i : Nat) (h : s₁ i = s₂ i) :
     (a.stepCmd s₁ i).map (fun p => (p.1 i, p.2)) =
