@@ -75,6 +75,6 @@
 
 ## 6. 验证
 
-- `lake build`：75 jobs
+- `lake build`：77 jobs
 - `grep -RIn "sorry" Harness`：无结果
 - 新增：trace↔run、异步命令 trace、资源请求/服务、join 动作、实际树启动/停止、能力守卫
