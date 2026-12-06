@@ -538,6 +538,17 @@ theorem arbitrate_preserves_revision (d d' : Decision)
   subst d'
   rfl
 
+
+theorem decision_step_revision_monotone (d d' : Decision) (a : DecisionAction)
+    (h : d.step a = some d') : d.revision ≤ d'.revision := by
+  cases a
+  · rw [investigate_preserves_revision d d' h]; omega
+  · rw [plan_preserves_revision d d' h]; omega
+  · rw [arbitrate_preserves_revision d d' h]; omega
+  · rw [accept_increments_revision d d' h]; omega
+  · rw [reject_increments_revision d d' h]; omega
+  · rw [revoke_increments_revision d d' h]; omega
+
 theorem accept_requires_arbitrating (d d' : Decision)
     (h : d.step .accept = some d') : d.stage = .arbitrating := by
   cases hs : d.stage <;> simp [Decision.step, hs] at h ⊢
