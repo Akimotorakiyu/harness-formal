@@ -187,6 +187,7 @@ run(item, S) =
 > 两者是同一个递归守卫状态机在不同粒度上的实例。**
 
 性能、基准、产品形态仍然各说各好；但机制上，它们不是两套东西。
+横向比较见 [unified-evaluation.md](unified-evaluation.md)。
 
 ---
 

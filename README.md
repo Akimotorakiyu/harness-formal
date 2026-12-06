@@ -64,6 +64,7 @@ docs/
   framework.md            # 框架总纲
   instances.md            # 实例映射与定理索引
   orchestration.md        # 编排设计与证明
+  unified-evaluation.md   # 统一视角下的评价
 ```
 
 ## 框架一页
