@@ -60,7 +60,7 @@
 | 独占竞态 | `exclusive_race_no_two_winners` |
 | 不可重入 | `holder_cannot_acquire` |
 | 释放转移 | `release_transfers_to_head` |
-| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf`、`request_granted_wf`、`request_queued_wf`、`service_wf`、`service_progress`、`serviceAny_progress`、`serviceAny_empties_single`、`serviceAny_waiters_empty`、`serviceAny_holders_nonempty`、`serviceAny_none_holders_empty`、`serviceAny_some_of_holders`、`release_capacity`、`service_capacity`、`serviceAny_capacity` |
+| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf`、`request_granted_wf`、`request_queued_wf`、`service_wf`、`service_progress`、`serviceAny_progress`、`serviceAny_empties_single`、`serviceAny_waiters_empty`、`serviceAny_holders_nonempty`、`serviceAny_none_holders_empty`、`serviceAny_some_of_holders`、`release_capacity`、`service_capacity`、`serviceAny_capacity`、`Pool.drain`、`drain_waiters_empty` |
 | 队首服务 | `grantHead_serves`、`grantHead_progress`、`release_service_progress` |
 | 有序获取无死锁 | `ordered_no_two_way_deadlock` |
 | wait-for graph 无环 | `ranked_no_cycle` |

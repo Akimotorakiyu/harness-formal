@@ -393,4 +393,70 @@ theorem serviceAny_some_of_holders (p : Pool) (h : p.holders ≠ []) :
       unfold Pool.service
       simp [hrel]
 
+
+theorem serviceAny_wf (p p' : Pool) (hwf : p.wf)
+    (h : p.serviceAny = some p') : p'.wf := by
+  unfold Pool.serviceAny at h
+  cases hh : p.holders with
+  | nil => simp [hh] at h
+  | cons a as =>
+      simp [hh] at h
+      exact service_wf p p' a hwf h
+
+def Pool.drain (p : Pool) : Nat → Pool
+  | 0 => p
+  | n + 1 =>
+      match p.serviceAny with
+      | none => p
+      | some p' => p'.drain n
+
+theorem drain_holders_empty (p : Pool) (n : Nat) (h : p.holders = []) :
+    (p.drain n).waiters = p.waiters := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+      unfold Pool.drain
+      have hnone : p.serviceAny = none := by
+        unfold Pool.serviceAny
+        simp [h]
+      simp [hnone]
+
+theorem drain_waiters_empty (p : Pool) (n : Nat)
+    (hwf : p.wf) (hcap : 0 < p.capacity)
+    (hhold : p.holders ≠ [])
+    (hwait : p.waiters.length ≤ n) :
+    (p.drain n).waiters = [] := by
+  induction n generalizing p with
+  | zero =>
+      have hlen : p.waiters.length = 0 := by omega
+      have hnil : p.waiters = [] := List.eq_nil_of_length_eq_zero hlen
+      unfold Pool.drain
+      exact hnil
+  | succ n ih =>
+      by_cases hw : p.waiters = []
+      · unfold Pool.drain
+        cases hs : p.serviceAny with
+        | none => exact hw
+        | some p' =>
+            have hw' := serviceAny_waiters_empty p p' hs hw
+            by_cases hh : p'.holders = []
+            · rw [drain_holders_empty p' n hh]
+              exact hw'
+            · have hcap' : 0 < p'.capacity := by
+                rw [serviceAny_capacity p p' hs]
+                exact hcap
+              exact ih p' (serviceAny_wf p p' hwf hs) hcap' hh (by rw [hw']; simp)
+      · obtain ⟨w, ws, hw'⟩ := List.exists_cons_of_ne_nil hw
+        unfold Pool.drain
+        cases hs : p.serviceAny with
+        | none => exact False.elim (hhold (serviceAny_none_holders_empty p hs))
+        | some p' =>
+            have hlt := serviceAny_progress p p' hwf hcap ⟨w, ws, hw'⟩ hs
+            have hcap' : 0 < p'.capacity := by
+              rw [serviceAny_capacity p p' hs]
+              exact hcap
+            exact ih p' (serviceAny_wf p p' hwf hs) hcap'
+              (serviceAny_holders_nonempty p p' hwf hcap ⟨w, ws, hw'⟩ hs)
+              (by omega)
+
 end Harness.ResourcePool
