@@ -47,7 +47,7 @@
 
 | 内容 | 定理 |
 |---|---|
-| 状态枚举 | `WorkStatus.mem_all`、`WorkStatus.all_reachable`、`DecisionStage.mem_all` |
+| 状态枚举 | `WorkStatus.mem_all`、`WorkStatus.all_reachable`、`DecisionStage.mem_all`、`DecisionStage.all_reachable` |
 | 转移封闭 | `WorkTask.step_status_mem`、`decision_step_stage_mem` |
 | 状态可达 | `reachable_pending` … `reachable_revoked` |
 | 并发组原子启动 | `startAll_some_all_running` |

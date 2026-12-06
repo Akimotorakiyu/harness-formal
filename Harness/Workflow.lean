@@ -607,4 +607,26 @@ theorem reachable_revoked :
     ∃ d, Decision.run {} [.investigate, .plan, .arbitrate, .accept, .revoke] = some d ∧ d.stage = .revoked := by
   simp [Decision.run, Decision.step]
 
+
+/-- 每个决策阶段都有具体动作序列到达。 -/
+theorem DecisionStage.all_reachable (s : DecisionStage) :
+    ∃ (d0 d : Decision) (actions : List DecisionAction),
+      Decision.run d0 actions = some d ∧ d.stage = s := by
+  cases s
+  · exact ⟨{}, {}, [], by simp [Decision.run]⟩
+  · exact ⟨{}, { stage := .investigating }, [.investigate],
+      by simp [Decision.run, Decision.step]⟩
+  · exact ⟨{}, { stage := .planned }, [.investigate, .plan],
+      by simp [Decision.run, Decision.step]⟩
+  · exact ⟨{}, { stage := .arbitrating }, [.investigate, .plan, .arbitrate],
+      by simp [Decision.run, Decision.step]⟩
+  · exact ⟨{}, { stage := .accepted, revision := 1 },
+      [.investigate, .plan, .arbitrate, .accept],
+      by simp [Decision.run, Decision.step]⟩
+  · exact ⟨{}, { stage := .rejected, revision := 1 }, [.reject],
+      by simp [Decision.run, Decision.step]⟩
+  · exact ⟨{}, { stage := .revoked, revision := 2 },
+      [.investigate, .plan, .arbitrate, .accept, .revoke],
+      by simp [Decision.run, Decision.step]⟩
+
 end Harness.Workflow
