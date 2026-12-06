@@ -102,4 +102,22 @@ theorem bisim_traceRefinesFrom_both {impl spec : System S C Cmd Cap}
     obtain ⟨s₁', h₁, _⟩ := h.trace_right_rel htr s₁ hr
     exact ⟨s₁', h₁⟩
 
+
+
+theorem traceRefinesFrom_refl (m : System S C Cmd Cap) :
+    TraceRefinesFrom m m Eq := by
+  intro s s2 h tr s' htr
+  subst h
+  exact ⟨s', htr⟩
+
+theorem traceRefinesFrom_trans_eq {m₁ m₂ m₃ : System S C Cmd Cap}
+    (h₁ : TraceRefinesFrom m₁ m₂ Eq)
+    (h₂ : TraceRefinesFrom m₂ m₃ Eq) :
+    TraceRefinesFrom m₁ m₃ Eq := by
+  intro s s3 h tr s' htr
+  subst h
+  obtain ⟨s₂, htr₂⟩ := h₁ s s rfl tr s' htr
+  obtain ⟨s₃, htr₃⟩ := h₂ s s rfl tr s₂ htr₂
+  exact ⟨s₃, htr₃⟩
+
 end Harness.Implementation
