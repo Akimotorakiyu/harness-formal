@@ -153,6 +153,7 @@ theorem fail_failed_iff (t t' : WorkTask)
     · intro _
       rfl
 
+
 theorem retry_requires_retrying (t t' : WorkTask)
     (h : t.step .retry = some t') : t.status = .retrying := by
   cases hs : t.status <;> simp [WorkTask.step, hs] at h ⊢
@@ -170,6 +171,17 @@ theorem retry_preserves_attempts (t t' : WorkTask)
   cases hs : t.status <;> simp [WorkTask.step, hs] at h
   subst t'
   rfl
+
+theorem fail_then_retry_attempts (t t1 t2 : WorkTask)
+    (hf : t.step .fail = some t1) (hr : t1.step .retry = some t2) :
+    t2.attempts = t.attempts + 1 := by
+  rw [retry_preserves_attempts t1 t2 hr,
+      fail_increments_attempts t t1 hf]
+
+theorem fail_then_retry_running (t t1 t2 : WorkTask)
+    (_hf : t.step .fail = some t1) (hr : t1.step .retry = some t2) :
+    t2.status = .running :=
+  retry_enters_running t1 t2 hr
 
 theorem retry_increments_epoch (t t' : WorkTask)
     (h : t.step .retry = some t') : t'.epoch = t.epoch + 1 := by
