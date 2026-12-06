@@ -70,4 +70,12 @@ theorem actionRefines_trans {m₁ m₂ m₃ : System S C Cmd Cap}
   intro s cmds
   rw [h₁, h₂]
 
+
+/-- 同一起点、同一 trace、同一终点 ⇒ 两个系统的 action-log replay 相同。 -/
+theorem actionLog_eq_of_trace_eq {m₁ m₂ : System S C Cmd Cap}
+    {s s₁ s₂ : S} {tr : List Cmd}
+    (h₁ : Trace m₁ s tr s₁) (h₂ : Trace m₂ s tr s₂) (hs : s₁ = s₂) :
+    actionLog m₁ s tr = actionLog m₂ s tr := by
+  rw [Trace.actionLog_eq m₁ h₁, Trace.actionLog_eq m₂ h₂, hs]
+
 end Harness.Implementation
