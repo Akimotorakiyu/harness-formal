@@ -210,6 +210,32 @@ theorem AsyncSystem.run_untouched (a : AsyncSystem S C Cmd Cap)
           rw [ih hi_tail s']
           exact AsyncSystem.step_other a s s' j i hji.symm hs
 
+
+/-- 调度从未碰某组组件时，该组所有组件状态不变。 -/
+theorem AsyncSystem.run_untouched_set (a : AsyncSystem S C Cmd Cap)
+    (sched : List Nat) (P : Nat → Prop)
+    (h : ∀ j ∈ sched, ¬ P j) (s : AState S) :
+    ∀ i, P i → a.run sched s i = s i := by
+  induction sched generalizing s with
+  | nil => intro i _; rfl
+  | cons j js ih =>
+      have hPj : ¬ P j := h j (by simp)
+      have htail : ∀ k ∈ js, ¬ P k := by
+        intro k hk
+        exact h k (by simp [hk])
+      intro i hiP
+      have hji : j ≠ i := by
+        intro heq
+        subst i
+        exact hPj hiP
+      cases hs : a.step s j with
+      | none =>
+          simp [AsyncSystem.run, hs]
+      | some s' =>
+          simp [AsyncSystem.run, hs]
+          rw [ih htail s' i hiP]
+          exact AsyncSystem.step_other a s s' j i hji.symm hs
+
 /-- 无限频繁调度：`i` 在任意后缀中至少出现一次。 -/
 def InfinitelyOften (sched : Nat → Nat) (i : Nat) : Prop :=
   ∀ n, ∃ k, sched (n + k) = i

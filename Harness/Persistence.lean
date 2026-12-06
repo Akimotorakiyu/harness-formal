@@ -82,8 +82,9 @@ def actionStep (m : System S C Cmd Cap) (s : S) (c : Cmd) : Option S :=
       | some (s', _) => some (m.commit s' c)
 
 /-- 命令序列的 action-log replay。 -/
-def actionLog (m : System S C Cmd Cap) (s : S) (cmds : List Cmd) : Option S :=
-  cmds.foldl (fun acc c => acc.bind (fun s => actionStep m s c)) (some s)
+def actionLog (m : System S C Cmd Cap) (s : S) : List Cmd → Option S
+  | [] => some s
+  | c :: cs => (actionStep m s c).bind (fun s' => actionLog m s' cs)
 
 theorem tick_actionStep (m : System S C Cmd Cap) (s s' : S) (c : Cmd)
     (h : m.tick s = some (s', c)) : actionStep m s c = some s' := by
@@ -101,18 +102,30 @@ theorem tick_actionStep (m : System S C Cmd Cap) (s s' : S) (c : Cmd)
           subst hcmd
           simp [hs, hstate]
 
+
+theorem actionLog_nil (m : System S C Cmd Cap) (s : S) :
+    actionLog m s [] = some s := rfl
+
+theorem actionLog_cons (m : System S C Cmd Cap) (s : S) (c : Cmd) (cs : List Cmd) :
+    actionLog m s (c :: cs) =
+      (actionStep m s c).bind (fun s' => actionLog m s' cs) := rfl
+
+theorem actionLog_append (m : System S C Cmd Cap) (s : S) (as bs : List Cmd) :
+    actionLog m s (as ++ bs) =
+      (actionLog m s as).bind (fun s' => actionLog m s' bs) := by
+  induction as generalizing s with
+  | nil => simp [actionLog]
+  | cons c cs ih =>
+      simp only [List.cons_append, actionLog, ih, Option.bind_assoc]
+
 theorem Trace.actionLog_eq (m : System S C Cmd Cap) (h : Trace m s tr s') :
     actionLog m s tr = some s' := by
   induction h with
   | nil => rfl
   | step ht hhalt hrest ih =>
-      unfold actionLog
-      simp only [List.foldl_cons, Option.bind_some]
-      rw [tick_actionStep m _ _ _ ht]
+      simp only [actionLog, tick_actionStep m _ _ _ ht]
       exact ih
   | halt ht hhalt =>
-      unfold actionLog
-      simp only [List.foldl_cons, List.foldl_nil, Option.bind_some]
-      rw [tick_actionStep m _ _ _ ht]
+      simp [actionLog, tick_actionStep m _ _ _ ht]
 
 end Harness.Persistence
