@@ -258,6 +258,7 @@ theorem service_progress (p p' : Pool) (a w : AgentId) (ws : List AgentId)
       exact release_service_progress p p0 a w ws hwf hcap hmem hrel hwait
 
 /-- 任取一个 holder 释放并服务队首。 -/
+
 def Pool.serviceAny (p : Pool) : Option Pool :=
   match p.holders with
   | [] => none
@@ -278,6 +279,50 @@ theorem serviceAny_progress (p p' : Pool)
       exact service_progress p p' a w ws hwf hcap hmem h hw
 
 
+theorem serviceAny_waiters_empty (p p' : Pool)
+    (h : p.serviceAny = some p') (hw : p.waiters = []) :
+    p'.waiters = [] := by
+  unfold Pool.serviceAny at h
+  cases hh : p.holders with
+  | nil => simp [hh] at h
+  | cons a as =>
+      simp [hh] at h
+      unfold Pool.service at h
+      split at h
+      · simp at h
+      · rename_i p0 hrel
+        simp at h
+        subst h
+        have hw0 : p0.waiters = [] := by
+          rw [release_waiters p p0 a hrel]
+          exact hw
+        simp [Pool.grantHead, hw0]
+
+theorem serviceAny_holders_nonempty (p p' : Pool)
+    (hwf : p.wf) (hcap : 0 < p.capacity)
+    (hwait : ∃ w ws, p.waiters = w :: ws)
+    (h : p.serviceAny = some p') : p'.holders ≠ [] := by
+  obtain ⟨w, ws, hw⟩ := hwait
+  unfold Pool.serviceAny at h
+  cases hh : p.holders with
+  | nil => simp [hh] at h
+  | cons a as =>
+      simp [hh] at h
+      have hmem : a ∈ p.holders := by simp [hh]
+      unfold Pool.service at h
+      split at h
+      · simp at h
+      · rename_i p0 hrel
+        simp at h
+        subst h
+        have hw0 : p0.waiters = w :: ws := by
+          rw [release_waiters p p0 a hrel]
+          exact hw
+        have hslot := release_creates_slot p p0 a hwf hcap hmem hrel
+        have hserves := grantHead_serves p0 w ws hw0 hslot
+        rw [hserves.1]
+        simp
+
 theorem serviceAny_empties_single (p p' : Pool) (w : AgentId)
     (hwf : p.wf) (hcap : 0 < p.capacity)
     (hwait : p.waiters = [w]) (h : p.serviceAny = some p') :
@@ -286,6 +331,7 @@ theorem serviceAny_empties_single (p p' : Pool) (w : AgentId)
   have hlen1 : p.waiters.length = 1 := by rw [hwait]; rfl
   have hlen : p'.waiters.length = 0 := by omega
   exact List.eq_nil_of_length_eq_zero hlen
+
 
 
 end Harness.ResourcePool
