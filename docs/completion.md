@@ -22,7 +22,7 @@
 | `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
 | `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trace_left_rel`、`Bisim.trace_right_rel`、`Bisim.trans`、`invariant_of_step_preserves` |
 | `Harness/Composition.lean` | lockstep product、halting 对齐的 syncProduct | `productStep_guard`、`product_halt`（任一侧 halt 即停）、`syncProductStep_post_halt_eq`、`syncProduct_tick_fst/snd`、`syncProduct_trace_fst/snd` |
-| `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference`、`dynamic_low_untouched` |
+| `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference`、`dynamic_low_untouched`、`DynamicRun`、`DynamicRun.low_untouched` |
 | `Harness/Cancel.lean` | 取消/错误状态机 | `cancel_linearizes`、`running_request_ack_cancelled`、`running_fail_failed`、`cancelled_run_cons`、`failed_run_cons`、`cancelled_terminal`、`failed_terminal` |
 | `Harness/Transaction.lean` | 日志幂等、隔离、恢复 | `apply_idempotent`、`mem_applied_apply`、`apply_dup_id`、`recover_only_committed`、`recover_idempotent`、`recover_append`、`recover_sublist` |
 | `Harness/Linearizability.lean` | 历史、顺序链、线性化 | `linearizable_nil`、`linearizable_singleton`、`chain_to_linearizable`、`Chain.append`、`linearizable_perm`、`linearizable_append` |

@@ -85,4 +85,36 @@ theorem dynamic_low_untouched (sc : DynamicScopedSystem S C Cmd Cap)
           rw [ih s' htail' i hlow']
           exact AsyncSystem.step_other sc.system s s' j i hji.symm hs
 
+
+/-- 动态标签调度：只有当前标签为 high 的组件才允许被选中。 -/
+inductive DynamicRun (a : AsyncSystem S C Cmd Cap) (label : S → Label) :
+    AState S → List Nat → AState S → Prop where
+  | nil (s : AState S) : DynamicRun a label s [] s
+  | cons {s s' s'' : AState S} {j : Nat} {rest : List Nat} :
+      label (s j) = .high →
+      a.step s j = some s' →
+      DynamicRun a label s' rest s'' →
+      DynamicRun a label s (j :: rest) s''
+
+/-- 动态标签调度下，low 组件状态保持不变。 -/
+theorem DynamicRun.low_untouched (a : AsyncSystem S C Cmd Cap)
+    (label : S → Label) {s s' : AState S} {sched : List Nat} {i : Nat}
+    (h : DynamicRun a label s sched s')
+    (hi : label (s i) = .low) : s' i = s i := by
+  induction h with
+  | nil => rfl
+  | cons hlabel hstep hrest ih =>
+      rename_i s0 s1 s2 j0 rest
+      have hji : j0 ≠ i := by
+        intro heq
+        subst i
+        rw [hi] at hlabel
+        cases hlabel
+      have hstep_i : s1 i = s0 i :=
+        AsyncSystem.step_other a s0 s1 j0 i hji.symm hstep
+      have hi' : label (s1 i) = .low := by
+        rw [hstep_i]
+        exact hi
+      rw [ih hi', hstep_i]
+
 end Harness.Security
