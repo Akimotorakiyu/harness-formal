@@ -337,4 +337,58 @@ theorem board_run_halted (b b' : Board) (c : BoardCmd) (n : Nat)
     boardSystem.run (n + 1) b = b' :=
   run_halted boardSystem n b b' c htick hhalt
 
+
+/-! ## Board 的进展性 -/
+
+/-- 从「不是 halted」推出板上存在一个 ready 任务。 -/
+theorem board_not_halted_has_ready (b : Board) (h : b.noReady = false) :
+    ∃ id, id ∈ b.ids ∧ ∃ t, b.task id = some t ∧ t.state = .ready := by
+  unfold Board.noReady at h
+  obtain ⟨id, hid, hnot⟩ := List.all_eq_false.mp h
+  cases ht : b.task id with
+  | none =>
+      have hfalse : False := by
+        simp [ht] at hnot
+      exact hfalse.elim
+  | some t =>
+      have hnot' : ¬ ((t.state != .ready) = true) := by
+        simpa [ht] using hnot
+      have hstate : t.state = .ready := by
+        by_cases hs : t.state = .ready
+        · exact hs
+        · have hbne : (t.state != .ready) = true := bne_iff_ne.mpr hs
+          exact (hnot' hbne).elim
+      exact ⟨id, hid, t, ht, hstate⟩
+
+/-- 存在可 claim 的任务：某个 task 拥有一个合格的 agent。 -/
+def Board.claimable (b : Board) : Prop :=
+  ∃ id, id ∈ b.ids ∧ ∃ t, b.task id = some t ∧ ∃ a, t.canClaim a
+
+/-- 进展性：若 board 未 halt，且每个 ready 任务都有一个可 claim 的 agent，
+    则存在可 claim 的任务。 -/
+theorem board_progress (b : Board) (h : b.noReady = false)
+    (hclaim : ∀ id t, id ∈ b.ids → b.task id = some t →
+      t.state = .ready → ∃ a, t.canClaim a) :
+    b.claimable := by
+  obtain ⟨id, hid, t, ht, hstate⟩ := board_not_halted_has_ready b h
+  obtain ⟨a, hc⟩ := hclaim id t hid ht hstate
+  exact ⟨id, hid, t, ht, a, hc⟩
+
+/-- 进展性（单步）：若 board 未 halt 且 ready 任务都可 claim，
+    则存在一条 enabled 的 claim step。 -/
+theorem board_progress_step (b : Board) (h : b.noReady = false)
+    (hclaim : ∀ id t, id ∈ b.ids → b.task id = some t →
+      t.state = .ready → ∃ a, t.canClaim a) :
+    ∃ c : BoardCmd, boardStep b () c ≠ none := by
+  obtain ⟨id, hid, t, ht, a, hc⟩ := board_progress b h hclaim
+  exact ⟨.claim id a, by
+    rw [board_claim_step b id a t ht hc]
+    simp⟩
+
+/-- 可 claim 的任务确实能产生一个 claim step。 -/
+theorem board_claimable_step (b : Board) (id : Nat) (a : AgentId) (t : OTask)
+    (ht : b.task id = some t) (hc : t.canClaim a) :
+    ∃ b' : Board, boardStep b () (.claim id a) = some (b', ()) :=
+  ⟨b.set id (t.claim a hc), board_claim_step b id a t ht hc⟩
+
 end Harness.Unified
