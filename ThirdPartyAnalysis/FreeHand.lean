@@ -91,15 +91,13 @@ structure Config where
   toolPrice : Nat := 1
   deriving Repr
 
+/-- 运行状态。只有 `step` 实际会产生的状态才在这里：
+    `running`、正常结束的 `done`、两种预算停止态。 -/
 inductive Status where
   | running
   | done
-  | replied
   | stoppedMaxTurns
   | stoppedMaxCost
-  | contextFull
-  | refused
-  | error
   deriving Repr, DecidableEq
 
 structure State where
@@ -358,19 +356,35 @@ theorem no_options_no_extra_prompt (base interactiveNote displayNote progressNot
     buildPrompt base interactiveNote displayNote progressNote {} = base := by
   simp [buildPrompt]
 
+/-- 自动压缩配置。`threshold = none` 表示开启后无条件压缩；
+    `threshold = some n` 表示只有上下文 token 数超过 `n` 时才压缩。 -/
 structure CompactionConfig where
   enabled : Bool := false
   threshold : Option Nat := none
   deriving Repr
 
-/-- 自动压缩关闭时是恒等；开启时才可能改写。 -/
+/-- 自动压缩：关闭时恒等；开启且设了阈值时，仅在 `tokens t > n` 后压缩为空。 -/
 def compact (c : CompactionConfig) (t : Transcript) : Transcript :=
-  if c.enabled then [] else t
+  if c.enabled then
+    match c.threshold with
+    | none => []
+    | some n => if tokens t > n then [] else t
+  else t
 
 /-- 默认配置下自己的上下文不会被框架压缩。 -/
 theorem default_compaction_identity (t : Transcript) :
     compact ({} : CompactionConfig) t = t := by
   simp [compact]
+
+/-- 开启且无阈值时压缩为空。 -/
+theorem compaction_enabled_no_threshold (t : Transcript) :
+    compact { enabled := true, threshold := none } t = [] := by
+  simp [compact]
+
+/-- 未超过阈值时，即使开启压缩也不改变上下文。 -/
+theorem compaction_below_threshold (t : Transcript) (n : Nat) (h : ¬ tokens t > n) :
+    compact { enabled := true, threshold := some n } t = t := by
+  simp [compact, h]
 
 structure Context where
   userInstructions : Transcript := []

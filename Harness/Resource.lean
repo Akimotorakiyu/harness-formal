@@ -35,22 +35,26 @@ inductive AcquireResult where
   | queued (l : Lock)
   | rejected
 
-/-- 空锁授予；已占用则排队；同一 owner 重复 acquire 拒绝。 -/
+/-- 空锁授予；已占用则排队；同一 owner 重复 acquire 拒绝；
+    已在队列中的 agent 再次 acquire 不会重复入队。 -/
 def Lock.acquire (l : Lock) (a : AgentId) : AcquireResult :=
   match l.owner with
   | none => .granted { l with owner := some a }
   | some b =>
       if b = a then .rejected
+      else if a ∈ l.waiters then .queued l
       else .queued { l with waiters := l.waiters ++ [a] }
 
-/-- 只有 owner 能释放；有 waiter 时把锁转给队首。 -/
+/-- 只有 owner 能释放；有 waiter 时把锁转给队首。
+    转移前先剔除释放者自身，避免把锁又转给正在释放的 owner。 -/
 def Lock.release (l : Lock) (a : AgentId) : Option Lock :=
   match l.owner with
   | some b =>
       if b = a then
-        match l.waiters with
-        | [] => some { l with owner := none }
-        | w :: ws => some { l with owner := some w, waiters := ws }
+        let ws := l.waiters.filter (fun w => w ≠ b)
+        match ws with
+        | [] => some { l with owner := none, waiters := [] }
+        | w :: ws' => some { l with owner := some w, waiters := ws' }
       else none
   | none => none
 
@@ -64,7 +68,7 @@ theorem acquire_granted_owner (l l' : Lock) (a : AgentId)
     rfl
   · split at h
     · simp at h
-    · simp at h
+    · split at h <;> simp at h
 
 /-- 从空锁出发，两个 agent 不可能都拿到 grant。 -/
 theorem exclusive_race_no_two_winners (a b : AgentId) :
@@ -94,13 +98,13 @@ theorem release_requires_owner (l l' : Lock) (a : AgentId)
     rw [hnone] at h
     cases h
 
-/-- release 把锁转给 waiters 队首。 -/
+/-- release 把锁转给 waiters 队首；释放者自身不会从队列里被重新授予。 -/
 theorem release_transfers_to_head (l l' : Lock) (a w : AgentId) (ws : List AgentId)
-    (howner : l.owner = some a) (hw : l.waiters = w :: ws)
+    (howner : l.owner = some a) (hw : l.waiters = w :: ws) (hwa : w ≠ a)
     (h : l.release a = some l') :
-    l'.owner = some w ∧ l'.waiters = ws := by
+    l'.owner = some w ∧ l'.waiters = ws.filter (fun x => x ≠ a) := by
   unfold Lock.release at h
-  simp [howner, hw] at h
+  simp [howner, hw, hwa] at h
   subst h
   simp
 
@@ -109,11 +113,19 @@ theorem holder_cannot_acquire (l : Lock) (a : AgentId)
     (h : l.owner = some a) : l.acquire a = .rejected := by
   simp [Lock.acquire, h]
 
+/-- 已在等待队列中的 agent 再次 acquire 不会重复入队。 -/
+theorem acquire_already_waiting (l : Lock) (a b : AgentId)
+    (howner : l.owner = some b) (hne : b ≠ a) (hwait : a ∈ l.waiters) :
+    l.acquire a = .queued l := by
+  simp [Lock.acquire, howner, hne, hwait]
+
 /-- 有其他 owner 时，acquire 只能排队，不可能 grant。 -/
 theorem occupied_cannot_grant (l l' : Lock) (a b : AgentId)
     (howner : l.owner = some b) (hneq : b ≠ a)
     (h : l.acquire a = .granted l') : False := by
-  simp [Lock.acquire, howner, hneq] at h
+  by_cases hmem : a ∈ l.waiters
+  · simp [Lock.acquire, howner, hneq, hmem] at h
+  · simp [Lock.acquire, howner, hneq, hmem] at h
 
 /-- 有序获取：`holds a r1` 且 `waits a r2` 时 `order r1 < order r2`。 -/
 structure OrderedWait where

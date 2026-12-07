@@ -74,8 +74,8 @@ System (S C Cmd Cap)
 - **DeerFlow** 的 `Cap` 有**两层**：
   - lead 的 `task`：容量槽 + delegation 身份；
   - Gateway 的 coordination task：execution epoch + current decision。
-- **LoopForge** 的 `Cap` 是“run generation + 节点 attempt”。generation 被新 worker
-  接管时递增；失败结果还必须匹配当前 attempt，旧执行不能覆盖重跑。该视角已在
+- **LoopForge** 的 `Cap` 是“run generation + 节点 attempt”。`bumpGeneration` 推进
+  run generation；失败结果还必须匹配当前 attempt，旧执行不能覆盖重跑。该视角已在
   `ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean` 中装配成 `loopForgeSystem`，
   并用 `loopForgeWorkflowSystem` 接入 frozen workflow 与 human gate。
 

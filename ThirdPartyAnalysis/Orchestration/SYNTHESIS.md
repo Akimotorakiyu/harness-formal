@@ -84,7 +84,7 @@ $$
 - T3 的 `κ` 是父 thread / provider turn：subagent 的权限与取消都挂在父 thread 上。
 - DeerFlow 的 `κ` 分两层：lead 侧是 capacity slot + delegation identity，
   Gateway 侧是 execution epoch + current decision。
-- LoopForge 的 `κ` 是 run generation + 节点 attempt：旧 generation 的结果不能提交，
+- LoopForge 的 `κ` 是 run generation + 节点 attempt：generation 由 `bumpGeneration` 推进，旧 generation 的结果不能提交，
   失败还必须匹配当前 attempt。
 
 ---
@@ -126,7 +126,7 @@ S → Option (S × A × K)
 - Orca：续延绑在 Run inbox 上，用 message 恢复。
 - Multica：续延绑在 issue 上，用 assignee/run 恢复。
 - Paperclip：续延绑在 lease 上，用 epoch+token 恢复，过期就丢弃。
-- T3：续延绑在 thread 树上，父 stop 直接丢弃整棵子树。
+- T3：续延绑在 thread 树上，父 stop 通过 `stopSubtree` 递归丢弃整棵子树，且不碰无关线程。
 - DeerFlow：续延绑在 execution epoch 与当前 decision 上，取消推进 epoch 使旧续延失效。
 - LoopForge：续延绑在 LOOP 节点的 generation/attempt 上；人工门禁挂起，
   打回上游会重建后缀，从指定节点重跑会恢复被取消的并行分支。
@@ -211,12 +211,12 @@ Orchestrator = schedule ∘ admit ∘ own ∘ commit
 具体实例：
 
 - Orca：`worker_done_once`、`stale_dispatch_rejected`、`peek_unchanged_after_check`
-- Multica：`unresolved_blocker_not_ready`、`all_blockers_resolved_ready`、`at_cap_not_admitted`
-- Paperclip：`assigned_not_pool_eligible`、`stale_epoch_rejected`、`expire_poison`、
+- Multica：`unresolved_blocker_not_ready`、`all_blockers_resolved_ready`、`at_cap_no_dispatch`、`dispatch_routes_to_target`
+- Paperclip：`assigned_not_pool_eligible`、`stale_epoch_rejected`、`expire_poison`、`claim_expires_exactly`、
   `single_assignee_after_claim`
-- T3 Code：`delegated_permission_subset`、`stop_parent_and_child`、
+- T3 Code：`delegated_permission_subset`、`stopSubtree`、`stop_parent_and_child`、
   `t3_ack_after_commit`、`run_completed_checkpoint_pending`
-- DeerFlow：`Capacity.admit_wf`、`total_cap_exhausted`、`submit_same_idempotent`、
+- DeerFlow：`Capacity.admit_wf`、`total_cap_exhausted`、`submit_rejects_invalid`、`submit_same_idempotent`、
   `root_success_requires_all`、`cancel_fences_old_epoch`
 - LoopForge：`acyclic_has_topoRank`、`routing_never_dead_ends`、
   `classify_skip_of_allSuccess_skipped`、`reset_preserves_strict_ancestor`、

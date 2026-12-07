@@ -223,6 +223,29 @@ def runTool (check : Check) (broker : Option BrokerDecision)
       | some .deny => { executed := false, input := original }
       | some .escalate => { executed := false, input := original }
 
+/-- 求值结果到同步 `Check` 的桥：deny→deny，ask→ask，allow→allow。 -/
+def outcomeToCheck : Outcome → Check
+  | .allow => .allow
+  | .ask => .ask
+  | .deny => .deny
+
+@[simp] theorem outcomeToCheck_allow : outcomeToCheck .allow = .allow := rfl
+@[simp] theorem outcomeToCheck_ask : outcomeToCheck .ask = .ask := rfl
+@[simp] theorem outcomeToCheck_deny : outcomeToCheck .deny = .deny := rfl
+
+/-- 用 `StrictPlan` 的 `astSafe` 与 `required` 求值；`required` 是唯一输入。 -/
+def evaluatePlan (rules : Rules) (plan : StrictPlan) : Outcome :=
+  evaluate rules plan.astSafe plan.required
+
+/-- plan 求值结果映射到执行前的同步 check。 -/
+def planCheck (rules : Rules) (plan : StrictPlan) : Check :=
+  outcomeToCheck (evaluatePlan rules plan)
+
+/-- 求值、映射、执行：`plan` 的 required 判定配上原始 `raw` 命令。 -/
+def runPlan (rules : Rules) (plan : StrictPlan)
+    (broker : Option BrokerDecision) : Execution :=
+  runTool (planCheck rules plan) broker plan.raw
+
 theorem sync_deny_never_executes (broker : Option BrokerDecision) (input : Invocation) :
     (runTool .deny broker input).executed = false := rfl
 
@@ -254,6 +277,34 @@ theorem broker_modify_executes (input newInput : Invocation) :
 /-- 同步 allow 不经过 broker。 -/
 theorem sync_allow_executes (broker : Option BrokerDecision) (input : Invocation) :
     (runTool .allow broker input).executed = true := rfl
+
+/-- `evaluatePlan` 显式消费 `StrictPlan.required`。 -/
+theorem evaluatePlan_consumes_required (rules : Rules) (plan : StrictPlan) :
+    evaluatePlan rules plan = evaluate rules plan.astSafe plan.required := rfl
+
+/-- 不安全的 plan 把整条 raw 命令作为唯一 required invocation 求值。 -/
+theorem unsafe_plan_evaluates_raw (rules : Rules) (required : List Invocation) (raw : Invocation) :
+    evaluatePlan rules (makePlan false required raw) = evaluate rules false [raw] := by
+  simp [evaluatePlan, makePlan]
+
+/-- 端到端：plan 求值为 deny 时，任何 broker 都无法让它执行。 -/
+theorem plan_deny_never_executes (rules : Rules) (plan : StrictPlan)
+    (h : evaluatePlan rules plan = .deny) :
+    ∀ broker, (runPlan rules plan broker).executed = false := by
+  intro broker
+  simp [runPlan, planCheck, h, outcomeToCheck, runTool]
+
+/-- 端到端：plan 求值为 ask 且没有 broker 时 fail closed。 -/
+theorem plan_ask_without_broker_fails_closed (rules : Rules) (plan : StrictPlan)
+    (h : evaluatePlan rules plan = .ask) :
+    (runPlan rules plan none).executed = false := by
+  simp [runPlan, planCheck, h, outcomeToCheck, runTool]
+
+/-- 端到端：plan 求值为 allow 时直接执行原始输入。 -/
+theorem plan_allow_executes (rules : Rules) (plan : StrictPlan)
+    (h : evaluatePlan rules plan = .allow) (broker : Option BrokerDecision) :
+    (runPlan rules plan broker).executed = true := by
+  simp [runPlan, planCheck, h, outcomeToCheck, runTool]
 
 /-! ## 5. Plan mode：只收紧、不放松 -/
 
@@ -336,7 +387,8 @@ theorem zcode_invariants
     (hd : invs.any (coveredBy rules.deny astSafe) = true)
     (input newInput : Invocation)
     (s : SessionMode) (m : Mode) (hm : s.prePlan = some m)
-    (astUnsafeRequired : List Invocation) (raw : Invocation) :
+    (astUnsafeRequired : List Invocation) (raw : Invocation)
+    (p : StrictPlan) (hpd : evaluatePlan rules p = .deny) :
     evaluate rules astSafe invs = .deny ∧
     (runTool .deny (some .allow) input).executed = false ∧
     (runTool .ask none input).executed = false ∧
@@ -344,7 +396,9 @@ theorem zcode_invariants
     (runTool .ask (some (.modify newInput)) input).input = newInput ∧
     (exitPlan true s).mode = m ∧
     (makePlan false astUnsafeRequired raw).required = [raw] ∧
-    (∀ t, modeAllows .plan t = true → modeAllows m t = true) := by
+    (∀ t, modeAllows .plan t = true → modeAllows m t = true) ∧
+    planCheck rules p = .deny ∧
+    (∀ broker, (runPlan rules p broker).executed = false) := by
   refine ⟨deny_if_any rules astSafe invs hd,
           sync_deny_never_executes (some .allow) input,
           ask_without_broker_fails_closed input,
@@ -352,8 +406,10 @@ theorem zcode_invariants
           broker_modify_replaces_input input newInput,
           exit_plan_restores s m hm,
           unsafe_plan_single_invocation astUnsafeRequired raw,
-          ?_⟩
-  intro t ht
-  exact plan_not_wider m t ht
+          ?_, ?_, ?_⟩
+  · intro t ht
+    exact plan_not_wider m t ht
+  · simp [planCheck, hpd, outcomeToCheck]
+  · exact plan_deny_never_executes rules p hpd
 
 end ZCode

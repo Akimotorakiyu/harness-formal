@@ -7,18 +7,21 @@ import Harness.Dag
 对应 `Tencent/LoopForge` 的平台编排：
 
 1. **LOOP 图**：Agent / Script / Human gate / Sub-LOOP 节点组成 DAG；保存时拒绝环。
-   受控返工用 `rejectTo`，不是图边。
+   受控返工用 `rejectTo`，不是图边；human gate 节点用 `GateNode.await` 进入等待批准。
 2. **条件路由**：Agent 或 Script 提交 route label 或 JSON artifact 条件；命中的边运行，
    未命中的边变 skipped；默认边只在没有条件命中时选。
 3. **汇合**：`all_success` 只要有一条上游 skipped 就 skipped；
    `none_failed_min_one_success` 在至少一条选中边成功时继续。
+   失败的上游边按 skipped 处理，使下游可以被跳过而不是永久 wait。
 4. **返工 / 重跑**：`rejectTo` 把目标及其所有下游重置为 pending，目标 reworkCount+1，
-   上游成功节点保留；`MaxReworks` 是返工预算。
+   上游成功节点保留；`MaxReworks` 是返工预算。重跑允许从任意失败/取消/已成功节点重来。
 5. **尝试围栏**：节点结果必须匹配当前 run generation；失败还必须是当前 attempt。
-   旧 attempt 的产物标记 stale，不进入下游输入。
+   旧 attempt 的产物（或显式 stale 标记）不进入下游输入。run generation 由
+   `bumpGeneration` 推进；自动策略不自行 bump，需要 fence 时由外部命令发出。
 6. **取消恢复**：从指定节点重跑时，被取消的并行分支及其下游一并恢复。
 7. **Runner 租约**：claim 原子地挑选 queued 任务并写 lease owner/attempt；
    start/renew/complete 需要 owner；过期尝试回 queued，耗尽则 failed。
+   租约作为 `LoopRunState.runner` 字段装配进统一 `System` 的命令与守卫。
 
 这里只形式化结构不变量，不覆盖 MySQL 事务、Docker sandbox、真实 CLI 进程。
 -/
@@ -46,6 +49,8 @@ structure Node where
   id : Nat
   joinRule : JoinRule := .allSuccess
   defaultTarget : Option Nat := none
+  /-- 该节点是 human gate：就绪后应进入 `waitingApproval` 而不是直接运行。 -/
+  humanGate : Bool := false
   deriving Repr, DecidableEq
 
 /-- `labels = none` 表示无条件边；`some ls` 表示 route 条件边。 -/
@@ -273,6 +278,7 @@ def edgeOutcome (status : Nat → StepStatus) (defaultTarget : Option Nat)
   | .succeeded =>
       if e.chosen defaultTarget anyMatch route then .selected else .skipped
   | .skipped => .skipped
+  | .failed => .skipped
   | _ => .unresolved
 
 /-- 与 `nodeReadiness` 等价的三值结果：
@@ -551,21 +557,62 @@ theorem success_ignores_attempt (generation : Nat) (s : StepStatus)
     shouldCommit generation s attempt o = true :=
   live_success_commits generation s attempt o hg hs hok
 
+/-- 提交成功时 outcome 的 generation 必然等于当前 run generation。 -/
+theorem shouldCommit_true_generation (generation : Nat) (status : StepStatus)
+    (attempt : Nat) (o : NodeOutcome)
+    (h : shouldCommit generation status attempt o = true) :
+    o.generation = generation := by
+  unfold shouldCommit at h
+  split at h
+  · rename_i hc
+    exact hc.1
+  · simp at h
+
+/-- 提交成功时节点必须仍在执行中（`running` / `pendingInput`）。 -/
+theorem shouldCommit_true_inFlight (generation : Nat) (status : StepStatus)
+    (attempt : Nat) (o : NodeOutcome)
+    (h : shouldCommit generation status attempt o = true) :
+    status.inFlight = true := by
+  unfold shouldCommit at h
+  split at h
+  · rename_i hc
+    exact hc.2
+  · simp at h
+
+/-- 失败结果必须携带当前 attempt。 -/
+theorem shouldCommit_true_failure_attempt (generation : Nat)
+    (status : StepStatus) (attempt : Nat) (o : NodeOutcome)
+    (hok : o.success = false)
+    (h : shouldCommit generation status attempt o = true) :
+    o.attempt = attempt := by
+  unfold shouldCommit at h
+  split at h
+  · rename_i hc
+    simp only [hok] at h
+    exact of_decide_eq_true h
+  · simp at h
+
 structure Artifact where
   nodeId : Nat
   attempt : Nat
   stale : Bool := false
 
-/-- 只有当前 attempt 的产物进入下游输入；旧 attempt 标记 stale。 -/
+/-- 显式 stale 标记或非当前 attempt 的产物都不进入下游输入。 -/
 def Artifact.isStale (a : Artifact) (currentAttempt : Nat) : Bool :=
-  a.attempt ≠ currentAttempt
+  a.stale || a.attempt ≠ currentAttempt
 
 theorem old_attempt_artifact_stale (a : Artifact) (current : Nat)
     (h : a.attempt ≠ current) : a.isStale current = true := by
   simp [Artifact.isStale, h]
 
-theorem current_artifact_visible (a : Artifact) (h : a.attempt = current) :
+theorem current_artifact_visible (a : Artifact) (current : Nat)
+    (h : a.attempt = current) (hstale : a.stale = false) :
     a.isStale current = false := by
+  simp [Artifact.isStale, h, hstale]
+
+/-- 即使 attempt 匹配，显式 stale 标记仍使产物不可见。 -/
+theorem stale_flag_stale (a : Artifact) (current : Nat)
+    (h : a.stale = true) : a.isStale current = true := by
   simp [Artifact.isStale, h]
 
 /-! ## 6. 从指定节点重跑：恢复被取消的并行分支 -/
@@ -792,6 +839,29 @@ structure GateNode where
   route : Option Nat := none
   deriving Repr
 
+/-- human gate 的就绪入口：pending 节点进入 waiting_approval。
+    没有这个命令，`waitingApproval` 永远不可达。 -/
+def GateNode.await (g : GateNode) : Option GateNode :=
+  if g.status = .pending then
+    some { g with status := .waitingApproval }
+  else none
+
+theorem await_requires_pending (g g' : GateNode)
+    (h : g.await = some g') : g.status = .pending := by
+  unfold GateNode.await at h
+  split at h
+  · assumption
+  · simp at h
+
+theorem await_sets_waiting (g g' : GateNode) (h : g.await = some g') :
+    g'.status = .waitingApproval := by
+  unfold GateNode.await at h
+  split at h
+  · simp at h
+    subst h
+    rfl
+  · simp at h
+
 /-- 人工批准只在 waiting_approval 时成立，并把节点标为 succeeded。 -/
 def GateNode.approve (g : GateNode) : Option GateNode :=
   if g.status = .waitingApproval then
@@ -818,6 +888,13 @@ theorem approved_once (g g' : GateNode) (h : g.approve = some g') :
     g'.approve = none := by
   have hs := approve_sets_succeeded g g' h
   simp [GateNode.approve, hs]
+
+/-- 就绪后进入等待批准，并且等待状态确实可以接上批准。 -/
+theorem await_then_approve (g g' : GateNode) (h : g.await = some g') :
+    ∃ g'', g'.approve = some g'' ∧ g''.status = .succeeded := by
+  refine ⟨{ g' with status := .succeeded }, ?_, rfl⟩
+  have hw := await_sets_waiting g g' h
+  simp [GateNode.approve, hw]
 
 /-- 打回把节点重新置为 pending，并丢弃未生效的路由。 -/
 def GateNode.rework (g : GateNode) : Option GateNode :=

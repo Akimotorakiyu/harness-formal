@@ -1,5 +1,7 @@
 import Harness.Unified
 
+open Classical
+
 /-!
 # DeerFlow 的编排设计
 
@@ -258,42 +260,75 @@ structure DecisionState where
   accepted : Option (List PlannedTask) := none
   deriving Repr
 
-def DecisionState.submit (s : DecisionState) (tasks : List PlannedTask) :
+/-- 提交会拒绝不满足 `validDecision` 的计划（1–8 个任务、key 唯一、依赖存在且更早）。 -/
+noncomputable def DecisionState.submit (s : DecisionState) (tasks : List PlannedTask) :
     Option (DecisionState × Bool) :=
-  match s.accepted with
-  | none => some ({ accepted := some tasks }, true)
-  | some old =>
-      if old = tasks then some (s, false) else none
+  if ¬ validDecision tasks then none
+  else
+    match s.accepted with
+    | none => some ({ accepted := some tasks }, true)
+    | some old =>
+        if old = tasks then some (s, false) else none
 
+/-- 非法计划不会被接受，状态不变。 -/
+theorem submit_rejects_invalid (s : DecisionState) (tasks : List PlannedTask)
+    (hv : ¬ validDecision tasks) :
+    s.submit tasks = none := by
+  simp [DecisionState.submit, hv]
+
+/-- 首次提交合法计划会把它写入状态并返回 `true`。 -/
 theorem submit_first (s : DecisionState) (tasks : List PlannedTask)
-    (h : s.accepted = none) :
+    (h : s.accepted = none) (hv : validDecision tasks) :
     (s.submit tasks).map (fun p => p.1.accepted) = some (some tasks) := by
-  simp [DecisionState.submit, h]
+  simp [DecisionState.submit, h, hv]
 
+/-- 相同合法计划的重试是幂等的，不产生第二份接受记录。 -/
 theorem submit_same_idempotent (s : DecisionState) (tasks : List PlannedTask)
-    (h : s.accepted = some tasks) :
+    (h : s.accepted = some tasks) (hv : validDecision tasks) :
     s.submit tasks = some (s, false) := by
-  simp [DecisionState.submit, h]
+  simp [DecisionState.submit, h, hv]
 
+/-- 内容不同的后续计划与已接受计划冲突，被拒绝。 -/
 theorem submit_different_conflict (s : DecisionState) (old new : List PlannedTask)
     (h : s.accepted = some old) (hne : old ≠ new) :
     s.submit new = none := by
-  simp [DecisionState.submit, h, hne]
+  by_cases hv : validDecision new
+  · simp [DecisionState.submit, h, hv, hne]
+  · simp [DecisionState.submit, hv]
 
-/-- 根 Coordinator 只有在当前 decision 的所有子任务成功时才成功。 -/
+/-- 被接受的计划一定满足 `validDecision`。 -/
+theorem submit_accepts_only_valid (s s' : DecisionState) (tasks : List PlannedTask)
+    (h : s.submit tasks = some (s', true)) :
+    validDecision tasks := by
+  by_cases hv : validDecision tasks
+  · exact hv
+  · rw [submit_rejects_invalid s tasks hv] at h
+    cases h
+
+/-- 根 Coordinator 只有在当前 decision 的所有子任务成功时才成功；
+空计划没有可结算的子任务，不能算成功。 -/
 def rootOutcome (children : List BatchStatus) : BatchStatus :=
-  if children.all (fun s => s == .succeeded) then .succeeded else .failed
+  match children with
+  | [] => .failed
+  | _ => if children.all (fun s => s == .succeeded) then .succeeded else .failed
+
+theorem rootOutcome_nil : rootOutcome [] = .failed := rfl
 
 theorem root_success_requires_all (children : List BatchStatus)
     (h : rootOutcome children = .succeeded) :
-    ∀ s ∈ children, s = .succeeded := by
-  unfold rootOutcome at h
-  split at h
-  · rename_i hall
-    intro s hs
-    have := List.all_eq_true.mp hall s hs
-    simpa using this
-  · simp at h
+    children ≠ [] ∧ ∀ s ∈ children, s = .succeeded := by
+  cases children with
+  | nil => simp [rootOutcome] at h
+  | cons c cs =>
+      refine ⟨by simp, ?_⟩
+      intro s hs
+      have hall : (c :: cs).all (fun s => s == .succeeded) = true := by
+        simp only [rootOutcome] at h
+        split at h
+        · assumption
+        · simp at h
+      have := List.all_eq_true.mp hall s hs
+      simpa using this
 
 /-! ## 5. 取消围栏与状态契约 -/
 
@@ -343,7 +378,7 @@ structure SubagentResult where
 
 def SubagentResult.valid (r : SubagentResult) : Prop :=
   (r.status = .completed → r.error = none) ∧
-  (r.status ≠ .completed → r.result = none)
+  (r.status ≠ .completed → r.result = none ∧ r.error ≠ none)
 
 theorem completed_has_no_error (r : SubagentResult) (h : r.valid)
     (hs : r.status = .completed) : r.error = none :=
@@ -351,7 +386,11 @@ theorem completed_has_no_error (r : SubagentResult) (h : r.valid)
 
 theorem noncompleted_has_no_result (r : SubagentResult) (h : r.valid)
     (hs : r.status ≠ .completed) : r.result = none :=
-  h.2 hs
+  (h.2 hs).1
+
+theorem noncompleted_has_error (r : SubagentResult) (h : r.valid)
+    (hs : r.status ≠ .completed) : r.error ≠ none :=
+  (h.2 hs).2
 
 /-- `max_turns_reached` 只做历史读侧归一化，不是新的状态值。 -/
 def normalizeLegacyStatus (s : String) : Option StopReason :=

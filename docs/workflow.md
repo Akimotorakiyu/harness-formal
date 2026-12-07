@@ -40,7 +40,6 @@ pending/ready/running/retrying/blocked --cancel--> cancelled
 
 关键定理：
 
-- `WorkTask.step_status_mem`：转移后的状态仍在枚举里；
 - `start_enters_running`：start 一定进入 running；
 - `fail_enters_retry_or_failed`：失败只进入 retrying 或 failed；
 - `retry_requires_retrying`：只有 retrying 能 retry；
@@ -135,7 +134,6 @@ accepted/arbitrating --revoke--> revoked
 - `accept_after_reject_none`：拒绝后不能再接受；
 - `revoke_after_reject_none`：拒绝后不能撤销；
 - `revoke_after_accept`：接受后撤销进入 revoked；
-- `decision_step_stage_mem`：转移后的 stage 仍在枚举里。
 
 ## 6. 完备性
 
@@ -145,10 +143,12 @@ accepted/arbitrating --revoke--> revoked
 - `DecisionStage.mem_all`：所有 `DecisionStage` 构造子都在 `DecisionStage.all` 中；
 - `WorkAction.mem_all`、`DecisionAction.mem_all`：动作枚举完备。
 
-### 转移封闭
+### 转移性质
 
-- `WorkTask.step_status_mem`：任何成功转移都落在已声明状态中；
-- `decision_step_stage_mem`：任何决策转移都落在已声明 stage 中。
+- `start_enters_running`、`fail_enters_retry_or_failed`、`retry_enters_running`：
+  具体动作的落点；
+- `decision_step_revision_monotone`：裁决修订号单调；
+- 不再声称“转移封闭”这一平凡性质。
 
 ### 状态可达
 
@@ -175,7 +175,8 @@ accepted/arbitrating --revoke--> revoked
 - `reachable_decision_rejected`
 - `reachable_revoked`
 
-因此不是“只写了几个状态”，而是每个状态都有构造路径，并且所有转移都封闭在枚举内。
+因此不是“只写了几个状态”，而是每个状态都有构造路径；具体转移性质由每个动作的
+专门定理承担。
 
 ## 7. 边界
 

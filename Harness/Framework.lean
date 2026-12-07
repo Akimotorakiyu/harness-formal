@@ -61,7 +61,7 @@ theorem Machine.run_succ (m : Machine S C A) (n : Nat) (s : S) :
       (if m.halt (m.tick s).1 (m.tick s).2 then (m.tick s).1 else m.run n (m.tick s).1) := rfl
 
 /-- 一步 halt 后不再继续。 -/
-theorem Machine.run_halted (m : Machine S C A) (_n : Nat) (s : S)
+theorem Machine.run_halted (m : Machine S C A) (n : Nat) (s : S)
     (h : m.halt (m.tick s).1 (m.tick s).2 = true) :
     m.run (n + 1) s = (m.tick s).1 := by
   simp [Machine.run, h]

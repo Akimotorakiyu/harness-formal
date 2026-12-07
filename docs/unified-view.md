@@ -156,15 +156,17 @@ run(item, S) =
 - LoopForge 实例：`ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean` 的
   `LoopRunState`、`loopForgeSystem`、`loopForgeWorkflowSystem`、
   `loopForge_step_implies_guard`、`complete_stale_generation_rejected`、
-  `complete_stale_attempt_rejected`、`reject_preserves_workspace`、
-  `loopForge_runWith_definition`。
+  `complete_stale_failure_rejected`、`complete_late_success_accepted`、
+  `awaitGate_reaches_waiting`、`bumpGeneration_increases`、
+  `reject_preserves_workspace`、`loopForge_runWith_definition`、
+  `loopForge_run_terminates_or_stuck`。
 - 共享状态异步调度：`Harness/Async.lean` 的 `SharedAsyncSystem`、`SharedState`、
   `stepWith_local_other`、`runWith_local_untouched`、`stepWith_guard`；
   `ThirdPartyAnalysis/Orchestration/LoopForgeScheduler.lean` 的 `loopAsync`、
   `runStep_eq_stepWith`、`runStep_status_other`、`runSchedule_status_untouched`、
   `runSchedule_wf`、`runStep_start_ready`、`readiness_ready_has_selected`。
-- board 进展性：`board_not_halted_has_ready`（未 halt ⇒ 存在 ready 任务）、
-  `board_progress`（未 halt + ready 任务可 claim ⇒ 存在可 claim 任务）、
+- board 进展性：`board_noReady_has_ready`（`noReady = false` ⇒ 存在 ready 任务）、
+  `board_progress`（`noReady = false` + ready 任务可 claim ⇒ 存在可 claim 任务）、
   `board_progress_step`（存在一条 enabled 的 claim step）、
   `board_claimable_step`（可 claim ⇒ step 成功）。
 - board 终止与公平性：`Board.schedule` 按 `b.ids` 顺序执行
@@ -215,8 +217,8 @@ run(item, S) =
   workflow-as-data 与外部恢复。
 - `boardSystem` 的 DAG/queue/gate/budget 仍由 `Task` 字段与
   `Harness/Orchestration.lean` 的组件表达。
-- 已证明**单步进展性 / deadlock freedom**：未 halt 且 ready 任务可 claim 时，存在 enabled
-  claim step。
+- 已证明**单步进展性 / deadlock freedom**：`noReady = false` 且 ready 任务可 claim 时，
+  存在 enabled claim step；真正的 halt 条件是 `Board.allTerminal`。
 - 已证明**顺序公平调度的终止与公平性**：`Board.schedule` 按 `b.ids` 顺序完成每个任务；
   前提是 `b.ids.Nodup`、初始任务都可 claim、board 在调度期间不新增任务。
 - 已证明 **`fairSystem` 的 `System.run` 终止**：显式 pending 列表 + 顺序公平策略下，

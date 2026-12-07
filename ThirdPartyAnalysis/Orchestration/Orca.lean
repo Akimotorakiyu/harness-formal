@@ -46,14 +46,19 @@ theorem inactive_dispatch_rejected (d : Dispatch) (id : Nat) (ok : Bool)
     (h : d.active = false) : workerDone d id ok = none := by
   simp [workerDone, h]
 
-/-- 创建 Dispatch 需要 Task 的 claim 前置条件。 -/
-def dispatchTask (t : Task) (a : AgentId) (nextId : Nat) (h : t.canClaim a) :
-    Task × Dispatch :=
-  (t.claim a h, { dispatchId := nextId, taskId := 0 })
+/-- 创建 Dispatch 需要 Task 的 claim 前置条件；Dispatch 显式携带其 Task id，
+    不再硬编码。 -/
+def dispatchTask (taskId : TaskId) (t : Task) (a : AgentId) (nextId : Nat)
+    (h : t.canClaim a) : Task × Dispatch :=
+  (t.claim a h, { dispatchId := nextId, taskId := taskId })
 
-theorem dispatch_requires_ready (t : Task) (a : AgentId) (nextId : Nat)
-    (h : t.canClaim a) :
-    (dispatchTask t a nextId h).1.state = .claimed := rfl
+theorem dispatch_requires_ready (taskId : TaskId) (t : Task) (a : AgentId)
+    (nextId : Nat) (h : t.canClaim a) :
+    (dispatchTask taskId t a nextId h).1.state = .claimed := rfl
+
+theorem dispatch_identifies_task (taskId : TaskId) (t : Task) (a : AgentId)
+    (nextId : Nat) (h : t.canClaim a) :
+    (dispatchTask taskId t a nextId h).2.taskId = taskId := rfl
 
 /-- 没有 `worker_done` 的进程退出：Dispatch 失败，Task 回到 ready 或按熔断失败。 -/
 def settleWithoutReport (t : Task) : TaskState :=
@@ -101,16 +106,34 @@ theorem gate_conflict (v w : Bool) (h : v ≠ w) :
 structure Worker where
   alive : Bool := true
   reported : Bool := false
+  fenced : Bool := false
 
 def stop (w : Worker) (exitProven : Bool) : Option Worker :=
   if exitProven then some { w with alive := false } else none
 
-def abandon (w : Worker) : Worker := w
+def abandon (w : Worker) : Worker := { w with fenced := true }
 
 theorem stop_unknown_keeps_alive (w : Worker) (_h : w.alive = true) :
     stop w false = none := by
   simp [stop]
 
 theorem abandon_does_not_kill (w : Worker) : (abandon w).alive = w.alive := rfl
+
+theorem abandon_fences (w : Worker) : (abandon w).fenced = true := rfl
+
+/-- 只有未被 fence 的 worker 才能提交 `worker_done`。 -/
+def workerDoneFrom (w : Worker) (d : Dispatch) (id : Nat) (ok : Bool) : Option Dispatch :=
+  if w.fenced then none else workerDone d id ok
+
+theorem fenced_worker_cannot_complete (w : Worker) (d : Dispatch) (id : Nat) (ok : Bool) :
+    workerDoneFrom (abandon w) d id ok = none := by
+  simp [workerDoneFrom, abandon]
+
+/-- 取消 Dispatch：与 abandon 一致，进程保持存活，但不再接受完成。 -/
+def Dispatch.cancel (d : Dispatch) : Dispatch := { d with active := false }
+
+theorem cancel_rejects_completion (d : Dispatch) (id : Nat) (ok : Bool) :
+    workerDone d.cancel id ok = none := by
+  simp [Dispatch.cancel, workerDone]
 
 end OrcaOrchestration

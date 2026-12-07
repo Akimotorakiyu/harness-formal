@@ -18,6 +18,9 @@ Codex 与 FreeHand / Pi / DeepSeek Harness 的关键差别是 **policy-enforced 
    约束在可写路径内且有 sandbox 时自动批准；`Never` 对越界补丁直接拒绝。
    末尾附带 AGENTS.md 的 override 优先、未信任不加载、预算截断。
 
+此外 `guard` 把 execpolicy、approval 与 sandbox 组合成单一 `Safety` 判定：
+forbidden 永不执行，prompt 需 approval 允许，sandbox 拒绝写直接拒绝。
+
 不形式化：Rust 运行时、实际 syscall/sandbox 后端、网络代理实现、rollout 持久化、
 模型流式协议、MCP 与 skill 生态。这里证明的是策略层的判定不变量。
 -/
@@ -379,7 +382,121 @@ theorem granular_no_sandbox_rejects (empty sandboxAvailable outerSandbox : Bool)
   subst empty
   simp [assessPatch, rejectsSandboxApproval]
 
-/-! ## 5. AGENTS.md：override、信任、预算 -/
+/-! ## 5. 组合 guard：execpolicy + approval + sandbox -/
+
+/-- 模型提交的一条命令（token 序列）。 -/
+abbrev Command := List String
+
+/-- `guard` 的输入：execpolicy 匹配结果、approval 策略、sandbox 与写入目标。 -/
+structure Request where
+  policy : List (List Decision) := []
+  approval : AskForApproval := .unlessTrusted
+  sandbox : SandboxPolicy := .readOnly false
+  write : Option Path := none
+  dangerous : Bool := false
+  restricted : Bool := false
+  override : Bool := false
+  deriving Repr
+
+/-- 无 broker 时的执行语义：只有 autoApprove 执行；ask/reject 都不执行。 -/
+def Safety.executes : Safety → Bool
+  | .autoApprove => true
+  | .askUser => false
+  | .reject _ => false
+
+/-- execpolicy 与 approval 的默认判定：危险命令先按 `dangerousDecision`；
+    否则命中规则用规则判定，未命中用 `unmatchedDecision`。 -/
+def policyDecision (r : Request) : Decision :=
+  if r.dangerous then dangerousDecision r.approval
+  else match evalCommands r.policy with
+    | some d => d
+    | none => unmatchedDecision r.approval r.restricted r.override
+
+/-- approval 门控：prompt 由 `promptAllowed` 决定是否展示，否则拒绝。 -/
+def policySafety (r : Request) : Safety :=
+  match policyDecision r with
+  | .allow => .autoApprove
+  | .prompt =>
+      if promptAllowed r.approval true then .askUser else .reject "prompt suppressed"
+  | .promptUser =>
+      if promptAllowed r.approval false then .askUser else .reject "prompt suppressed"
+  | .forbidden => .reject "execpolicy forbids"
+
+/-- 三层组合：sandbox 拒绝写立即拒绝；否则回到 execpolicy/approval 门控。 -/
+def guard (r : Request) : Safety :=
+  match r.write with
+  | none => policySafety r
+  | some p =>
+      if canWrite r.sandbox p then policySafety r else .reject "sandbox denies write"
+
+/-- 未命中任何 execpolicy 规则时，`policyDecision` 恰为 `unmatchedDecision`。 -/
+theorem policyDecision_unmatched (r : Request)
+    (hp : evalCommands r.policy = none) (hd : r.dangerous = false) :
+    policyDecision r = unmatchedDecision r.approval r.restricted r.override := by
+  simp [policyDecision, hp, hd]
+
+/-- `Never` + 未命中 + 无危险标记：不询问，按 approval 默认直接 allow。 -/
+theorem guard_never_unmatched_allows (r : Request)
+    (hp : evalCommands r.policy = none) (hd : r.dangerous = false)
+    (ha : r.approval = .never) (hw : r.write = none) :
+    guard r = .autoApprove := by
+  have hpd : policyDecision r = .allow := by
+    rw [policyDecision_unmatched r hp hd, ha]
+    rfl
+  simp [guard, hw, policySafety, hpd]
+
+/-- forbidden 的判定无论如何都不会自动执行。 -/
+theorem guard_forbidden_never_executes (r : Request)
+    (h : policyDecision r = .forbidden) :
+    (guard r).executes = false := by
+  cases hw : r.write with
+  | none => simp [guard, hw, policySafety, h, Safety.executes]
+  | some p =>
+      cases hc : canWrite r.sandbox p with
+      | true => simp [guard, hw, hc, policySafety, h, Safety.executes]
+      | false => simp [guard, hw, hc, Safety.executes]
+
+/-- prompt 被 approval 策略允许时，guard 给出 ask。 -/
+theorem guard_prompt_allowed_asks (r : Request)
+    (h : policyDecision r = .prompt)
+    (ha : promptAllowed r.approval true = true) (hw : r.write = none) :
+    guard r = .askUser := by
+  simp [guard, hw, policySafety, h, ha]
+
+/-- prompt 被 approval 策略压制时，guard 直接拒绝而不是静默执行。 -/
+theorem guard_prompt_suppressed_rejects (r : Request)
+    (h : policyDecision r = .prompt)
+    (ha : promptAllowed r.approval true = false) (hw : r.write = none) :
+    guard r = .reject "prompt suppressed" := by
+  simp [guard, hw, policySafety, h, ha]
+
+/-- `Never` 下的 prompt 一律拒绝。 -/
+theorem guard_never_prompt_rejected (r : Request)
+    (h : policyDecision r = .prompt) (ha : r.approval = .never) (hw : r.write = none) :
+    guard r = .reject "prompt suppressed" :=
+  guard_prompt_suppressed_rejects r h (by simp [ha]) hw
+
+/-- sandbox 拒绝写入时 guard 直接拒绝。 -/
+theorem guard_sandbox_denies_write (r : Request) (p : Path)
+    (hw : r.write = some p) (hc : canWrite r.sandbox p = false) :
+    guard r = .reject "sandbox denies write" := by
+  simp [guard, hw, hc]
+
+/-- sandbox 拒绝写入的请求永不执行。 -/
+theorem guard_sandbox_write_never_executes (r : Request) (p : Path)
+    (hw : r.write = some p) (hc : canWrite r.sandbox p = false) :
+    (guard r).executes = false := by
+  simp [guard_sandbox_denies_write r p hw hc, Safety.executes]
+
+/-- 危险命令在 `Never` 下被 guard 直接拒绝。 -/
+theorem guard_never_dangerous_rejects (r : Request)
+    (hd : r.dangerous = true) (ha : r.approval = .never) (hw : r.write = none) :
+    guard r = .reject "execpolicy forbids" := by
+  have hpd : policyDecision r = .forbidden := by
+    simp [policyDecision, hd, ha, dangerousDecision]
+  simp [guard, hw, policySafety, hpd]
+
+/-! ## 6. AGENTS.md：override、信任、预算 -/
 
 /-- 同一目录内 `AGENTS.override.md` 优先于 `AGENTS.md`。 -/
 def selectDoc (override present : Bool) : Option String :=
@@ -460,7 +577,7 @@ theorem assemble_total_le (budget : Nat) (ds : List Doc) :
           simp [assemble, totalBytes]
           omega
 
-/-! ## 6. 汇总 -/
+/-! ## 7. 汇总 -/
 
 /-- Codex 的策略层不变量可以同时成立。 -/
 theorem codex_invariants
@@ -472,7 +589,8 @@ theorem codex_invariants
     (hwrite : canWrite (.workspaceWrite roots network) path = true)
     (constrained sandboxAvailable outerSandbox : Bool)
     (empty : Bool) (he : empty = false)
-    (docs : List Doc) (budget : Nat) :
+    (docs : List Doc) (budget : Nat)
+    (r : Request) (hforbidGuard : policyDecision r = .forbidden) :
     evalCommands cmds = some .forbidden ∧
     promptAllowed .never isRule = false ∧
     dangerousDecision p = .prompt ∧
@@ -480,7 +598,8 @@ theorem codex_invariants
     assessPatch empty constrained sandboxAvailable outerSandbox .never ≠ .askUser ∧
     assessPatch empty constrained sandboxAvailable outerSandbox .unlessTrusted = .askUser ∧
     (∀ d ∈ assemble budget docs, d.bytes ≤ budget) ∧
-    totalBytes (assemble budget docs) ≤ budget := by
+    totalBytes (assemble budget docs) ≤ budget ∧
+    (guard r).executes = false := by
   refine ⟨compound_forbidden cmds hforbid,
           never_rejects_prompt isRule,
           dangerous_not_never_prompts p hnotNever,
@@ -488,7 +607,8 @@ theorem codex_invariants
           never_never_asks empty constrained sandboxAvailable outerSandbox,
           unless_trusted_asks constrained sandboxAvailable outerSandbox he,
           ?_,
-          assemble_total_le budget docs⟩
+          assemble_total_le budget docs,
+          guard_forbidden_never_executes r hforbidGuard⟩
   intro d hd
   exact Nat.le_trans (Doc.bytes_le_total hd) (assemble_total_le budget docs)
 

@@ -3,9 +3,10 @@ import Harness.Async
 /-!
 # 调度级标签非干扰
 
-这里只建模最粗的 scope 标签：`low` / `high`。
+这里建模最粗的 `low` / `high` scope 标签，以及随组件状态变化的动态标签
+（`DynamicScopedSystem` / `DynamicRun`）。
 若调度只碰 `high` 组件，则所有 `low` 组件的状态保持不变。
-真正的信息流、动态标签、隐通道不在这个模型内。
+真正的信息流与隐通道仍不在这个模型内。
 -/
 
 namespace Harness.Security

@@ -35,10 +35,16 @@ def LoopRunCmd.node? : LoopRunCmd → Option Nat
   | .start n _ => some n
   | .complete n _ _ _ => some n
   | .skip n => some n
+  | .awaitGate n => some n
   | .approve n => some n
   | .reject n _ => some n
   | .retry n _ => some n
   | .cancel n => some n
+  | .bumpGeneration => none
+  | .claimRunner _ _ _ => none
+  | .startRunner _ => none
+  | .completeRunner _ _ => none
+  | .expireRunner => none
   | .nop => none
 
 /-- local 命令只修改目标节点；reject/retry 会重置一个后缀，因而不是 local。 -/
@@ -46,10 +52,16 @@ def LoopRunCmd.isLocal : LoopRunCmd → Bool
   | .start _ _ => true
   | .complete _ _ _ _ => true
   | .skip _ => true
+  | .awaitGate _ => true
   | .approve _ => true
   | .cancel _ => true
   | .reject _ _ => false
   | .retry _ _ => false
+  | .bumpGeneration => false
+  | .claimRunner _ _ _ => false
+  | .startRunner _ => false
+  | .completeRunner _ _ => false
+  | .expireRunner => false
   | .nop => false
 
 /-! ## 2. 节点组件与共享异步系统 -/
@@ -150,6 +162,12 @@ theorem apply_status_other (s : LoopRunState) (c : LoopRunCmd) (i j : Nat)
         intro h
         exact hij (by simpa [hcmd] using h)
       simp [LoopRunState.apply, setStatus_other s n .skipped j hjn]
+  | awaitGate n =>
+      simp [LoopRunCmd.node?] at hcmd
+      have hjn : j ≠ n := by
+        intro h
+        exact hij (by simpa [hcmd] using h)
+      simp [LoopRunState.apply, setStatus_other s n .waitingApproval j hjn]
   | approve n =>
       simp [LoopRunCmd.node?] at hcmd
       have hjn : j ≠ n := by
@@ -164,6 +182,11 @@ theorem apply_status_other (s : LoopRunState) (c : LoopRunCmd) (i j : Nat)
       simp [LoopRunState.apply, setStatus_other s n .cancelled j hjn]
   | reject n target => simp [LoopRunCmd.isLocal] at hlocal
   | retry n a => simp [LoopRunCmd.isLocal] at hlocal
+  | bumpGeneration => simp [LoopRunCmd.isLocal] at hlocal
+  | claimRunner r now ttl => simp [LoopRunCmd.isLocal] at hlocal
+  | startRunner r => simp [LoopRunCmd.isLocal] at hlocal
+  | completeRunner r st => simp [LoopRunCmd.isLocal] at hlocal
+  | expireRunner => simp [LoopRunCmd.isLocal] at hlocal
   | nop => simp [LoopRunCmd.isLocal] at hlocal
 
 theorem runStep_status_other (s s' : LoopRunState) (i j : Nat) (c : LoopRunCmd)
@@ -239,5 +262,19 @@ theorem runStep_start_ready (s s' : LoopRunState) (i a : Nat)
     (h : runStep s i (.start i a) = some s') :
     s.readiness i = .ready :=
   start_requires_ready s i a (runStep_guard s s' i (.start i a) h).2
+
+/-- 调度器执行 awaitGate 后，目标节点确实进入等待批准。 -/
+theorem runStep_await_waiting (s s' : LoopRunState) (i : Nat)
+    (h : runStep s i (.awaitGate i) = some s') :
+    s'.status i = .waitingApproval := by
+  have hguard := (runStep_guard s s' i (.awaitGate i) h).2
+  have hstep : runStep s i (.awaitGate i) = some (commit (s.apply (.awaitGate i)) (.awaitGate i)) := by
+    unfold runStep
+    exact dite_eq_left (runStep_guard s s' i (.awaitGate i) h)
+  rw [hstep] at h
+  simp at h
+  subst h
+  rw [commit_status]
+  exact awaitGate_sets_waiting s i hguard
 
 end LoopForgeOrchestration

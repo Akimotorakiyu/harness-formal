@@ -44,7 +44,9 @@ def Effect.apply (e : Effect S) (s : S) : S :=
   e.forward s
 
 def Effect.revert (e : Effect S) (s : S) : Option S :=
-  e.undo.map (fun g => g s)
+  match e.kind with
+  | .pure => some s
+  | _ => e.undo.map (fun g => g s)
 
 /-- 精确可逆：存在逆函数，且在 effect 应用后的状态上确实回到前态。 -/
 def Effect.Exact (e : Effect S) : Prop :=
@@ -93,15 +95,15 @@ theorem Ledger.revert_exact (l : Ledger S)
             intro x hx
             exact h x (by simp [hx])
           rw [Ledger.apply_cons, Ledger.revert_cons, ih (e.apply s) hes]
-          rcases he with ⟨_, g, hg, hspec⟩
-          simp [Effect.revert, hg, hspec]
+          rcases he with ⟨hk, g, hg, hspec⟩
+          simp [Effect.revert, hk, hg, hspec]
 
 /-- 含不可逆 effect 的链表，revert 返回 none。 -/
 theorem Ledger.revert_irreversible_singleton (e : Effect S)
     (h : e.Irreversible) (s : S) :
     Ledger.revert { entries := [e] } s = none := by
-  rcases h with ⟨_, hnone⟩
-  simp [Ledger.revert, Effect.revert, hnone]
+  rcases h with ⟨hk, hnone⟩
+  simp [Ledger.revert, Effect.revert, hk, hnone]
 
 /-- 卸载结果的三种诚实分支。 -/
 inductive UnloadOutcome (S : Type) where
@@ -140,6 +142,31 @@ theorem compensating_unload_compensated (e : Effect S) (g : S → S) (s : S)
     e.unload (e.apply s) = .compensated (g (e.apply s)) e.residual := by
   simp [Effect.unload, hk, Effect.revert, hg]
 
+/-- 含不可逆 effect 时，整条链只能报告残差。 -/
+def effectsHaveIrreversible (es : List (Effect S)) : Bool :=
+  es.any (fun e => decide (e.kind = .irreversible))
+
+/-- 含补偿 effect 时，整条链的卸载结果必须标成 `compensated`。 -/
+def effectsHaveCompensating (es : List (Effect S)) : Bool :=
+  es.any (fun e => decide (e.kind = .compensating))
+
+/-- 取第一条补偿 effect 的残差说明。 -/
+def compensatingResidual (es : List (Effect S)) : String :=
+  (es.find? (fun e => decide (e.kind = .compensating))).map (fun e => e.residual) |>.getD ""
+
+/-- 按 effect 种类给出诚实的卸载结果：不可逆 > 补偿 > 精确/纯。 -/
+def effectsUnload (es : List (Effect S)) (s : S) : UnloadOutcome S :=
+  if effectsHaveIrreversible es then
+    .irreversible s "effect list contains an irreversible effect"
+  else
+    match Ledger.revert { entries := es } s with
+    | none => .missing
+    | some s' =>
+        if effectsHaveCompensating es then
+          .compensated s' (compensatingResidual es)
+        else
+          .restored s'
+
 /-- 一个插件：owner、依赖、提供、effect 链。 -/
 structure Plugin (S : Type) where
   name : String
@@ -158,42 +185,62 @@ def Plugin.Exact (p : Plugin S) : Prop :=
   ∀ e ∈ p.effects, e.Exact
 
 def Plugin.hasIrreversible (p : Plugin S) : Bool :=
-  p.effects.any (fun e => decide (e.kind = .irreversible))
+  effectsHaveIrreversible p.effects
+
+def Plugin.hasCompensating (p : Plugin S) : Bool :=
+  effectsHaveCompensating p.effects
 
 theorem Plugin.hasIrreversible_eq_false (p : Plugin S) (h : p.Exact) :
     p.hasIrreversible = false := by
-  unfold Plugin.hasIrreversible
+  unfold Plugin.hasIrreversible effectsHaveIrreversible
   apply List.any_eq_false.mpr
   intro e he
   have hek := (h e he).1
   simp [hek]
 
-/-- 插件卸载结果：先检查不可逆，再尝试精确/补偿。 -/
+theorem Plugin.hasCompensating_eq_false (p : Plugin S) (h : p.Exact) :
+    p.hasCompensating = false := by
+  unfold Plugin.hasCompensating effectsHaveCompensating
+  apply List.any_eq_false.mpr
+  intro e he
+  have hek := (h e he).1
+  simp [hek]
+
+/-- 插件卸载结果：不可逆优先；否则补偿标成 `compensated`，精确/纯标成 `restored`。 -/
 def Plugin.unload (p : Plugin S) (s : S) : UnloadOutcome S :=
-  if p.hasIrreversible then
-    .irreversible s "plugin contains an irreversible effect"
-  else
-    match p.revert s with
-    | some s' => .restored s'
-    | none => .missing
+  effectsUnload p.effects s
 
 theorem plugin_exact_unload (p : Plugin S) (h : p.Exact) (s : S) :
     p.unload (p.apply s) = .restored s := by
-  have hany : p.hasIrreversible = false := by
-    unfold Plugin.hasIrreversible
-    apply List.any_eq_false.mpr
-    intro e he
-    have hek := (h e he).1
-    simp [hek]
+  have hany : effectsHaveIrreversible p.effects = false := by
+    simpa [Plugin.hasIrreversible] using Plugin.hasIrreversible_eq_false p h
+  have hcomp : effectsHaveCompensating p.effects = false := by
+    simpa [Plugin.hasCompensating] using Plugin.hasCompensating_eq_false p h
   have hrev := Ledger.revert_exact { entries := p.effects } h s
-  simp [Plugin.unload, hany, Plugin.revert, Plugin.apply, hrev]
+  simp [Plugin.unload, effectsUnload, hany, hcomp, Plugin.apply, hrev]
+
+/-- 含补偿 effect 的插件卸载不会冒充精确还原。 -/
+theorem plugin_compensating_unload (p : Plugin S) (s s' : S)
+    (hirr : p.hasIrreversible = false) (hcomp : p.hasCompensating = true)
+    (hrev : p.revert s = some s') :
+    ∃ r, p.unload s = .compensated s' r := by
+  have hirr' : effectsHaveIrreversible p.effects = false := by
+    simpa [Plugin.hasIrreversible] using hirr
+  have hcomp' : effectsHaveCompensating p.effects = true := by
+    simpa [Plugin.hasCompensating] using hcomp
+  have hrev' : Ledger.revert { entries := p.effects } s = some s' := by
+    simpa [Plugin.revert] using hrev
+  refine ⟨compensatingResidual p.effects, ?_⟩
+  simp [Plugin.unload, effectsUnload, hirr', hcomp', hrev']
 
 /-- 含不可逆 effect 的插件不会返回 `restored`。 -/
 theorem plugin_irreversible_not_restored (p : Plugin S) (s : S)
     (h : p.hasIrreversible = true) :
     ∃ r, p.unload s = .irreversible s r := by
-  refine ⟨"plugin contains an irreversible effect", ?_⟩
-  simp [Plugin.unload, h]
+  refine ⟨"effect list contains an irreversible effect", ?_⟩
+  have h' : effectsHaveIrreversible p.effects = true := by
+    simpa [Plugin.hasIrreversible] using h
+  simp [Plugin.unload, effectsUnload, h']
 
 /-- 依赖满足：requires 是 provided 的子集。 -/
 def Satisfies (required provided : List String) : Prop :=
@@ -459,6 +506,11 @@ def hasIrreversible : NestedPlugin S → Bool
   | node p c => p.hasIrreversible || c.hasIrreversible
   | fork l r => l.hasIrreversible || r.hasIrreversible
 
+def hasCompensating : NestedPlugin S → Bool
+  | leaf p => p.hasCompensating
+  | node p c => p.hasCompensating || c.hasCompensating
+  | fork l r => l.hasCompensating || r.hasCompensating
+
 theorem hasIrreversible_eq_false (t : NestedPlugin S)
     (h : ∀ p ∈ t.flatten, p.Exact) : t.hasIrreversible = false := by
   induction t with
@@ -479,20 +531,42 @@ theorem hasIrreversible_eq_false (t : NestedPlugin S)
         exact h q (by simp [flatten, hq])
       simp [hasIrreversible, ihl hl, ihr hr]
 
-/-- 嵌套插件卸载：不可逆优先报告残差；否则走 exact revert。 -/
+theorem hasCompensating_eq_false (t : NestedPlugin S)
+    (h : ∀ p ∈ t.flatten, p.Exact) : t.hasCompensating = false := by
+  induction t with
+  | leaf p =>
+      exact Plugin.hasCompensating_eq_false p (h p (by simp [flatten]))
+  | node p c ih =>
+      have hp : p.Exact := h p (by simp [flatten])
+      have hc : ∀ q ∈ c.flatten, q.Exact := by
+        intro q hq
+        exact h q (by simp [flatten, hq])
+      simp [hasCompensating, Plugin.hasCompensating_eq_false p hp, ih hc]
+  | fork l r ihl ihr =>
+      have hl : ∀ q ∈ l.flatten, q.Exact := by
+        intro q hq
+        exact h q (by simp [flatten, hq])
+      have hr : ∀ q ∈ r.flatten, q.Exact := by
+        intro q hq
+        exact h q (by simp [flatten, hq])
+      simp [hasCompensating, ihl hl, ihr hr]
+
+/-- 嵌套插件卸载：与单插件一致，按 effect 种类给出诚实结果。 -/
 def unload (t : NestedPlugin S) (s : S) : UnloadOutcome S :=
   if t.hasIrreversible then
     .irreversible s "nested plugin contains an irreversible effect"
   else
     match t.revert s with
-    | some s' => .restored s'
     | none => .missing
+    | some s' =>
+        if t.hasCompensating then .compensated s' "" else .restored s'
 
 theorem exact_unload (t : NestedPlugin S)
     (h : ∀ p ∈ t.flatten, p.Exact) (s : S) :
     t.unload (t.apply s) = .restored s := by
   have hany := t.hasIrreversible_eq_false h
-  simp [unload, hany, revert_exact t h s]
+  have hcomp := t.hasCompensating_eq_false h
+  simp [unload, hany, hcomp, revert_exact t h s]
 
 theorem irreversible_not_restored (t : NestedPlugin S)
     (h : t.hasIrreversible = true) (s : S) :
@@ -531,12 +605,12 @@ def start : RuntimeTree S → Option (RuntimeTree S)
       | some r1, some l', some r3 => some (RuntimeTree.node r1 l' r3)
       | _, _, _ => none
 
-/-- 树停止：左、右子树先 stop/dispose，再父。 -/
+/-- 树停止：右、左子树先 stop/dispose，再父。 -/
 def stop : RuntimeTree S → Option (RuntimeTree S)
   | leaf r => (stopRuntime r).map RuntimeTree.leaf
   | node r l r2 =>
-      match l.stop, r2.stop, stopRuntime r with
-      | some l', some r3, some r1 => some (RuntimeTree.node r1 l' r3)
+      match r2.stop, l.stop, stopRuntime r with
+      | some r3, some l', some r1 => some (RuntimeTree.node r1 l' r3)
       | _, _, _ => none
 
 theorem step_activate_enters_active (r r' : PluginRuntime S)
@@ -635,16 +709,16 @@ theorem stop_allDisposed : ∀ (t : RuntimeTree S) (t' : RuntimeTree S),
   | node r l r2 ihl ihr =>
       intro t' h
       unfold RuntimeTree.stop at h
-      cases hl : l.stop with
-      | none => simp [hl] at h
-      | some l' =>
-          cases hr : r2.stop with
-          | none => simp [hl, hr] at h
-          | some r'2 =>
+      cases hr : r2.stop with
+      | none => simp [hr] at h
+      | some r'2 =>
+          cases hl : l.stop with
+          | none => simp [hr, hl] at h
+          | some l' =>
               cases hp : stopRuntime r with
-              | none => simp [hl, hr, hp] at h
+              | none => simp [hr, hl, hp] at h
               | some r' =>
-                  simp [hl, hr, hp] at h
+                  simp [hr, hl, hp] at h
                   subst h
                   simp [RuntimeTree.allDisposed, stopRuntime_disposed r r' hp,
                     ihl l' hl, ihr r'2 hr]
@@ -673,10 +747,10 @@ def startOrder : RuntimeTree S → List String
   | leaf r => [r.plugin.name]
   | node r l r' => r.plugin.name :: (l.startOrder ++ r'.startOrder)
 
-/-- 停止顺序：左 -> 右 -> 父；是启动顺序的逆。 -/
+/-- 停止顺序：右 -> 左 -> 父；是启动顺序的严格逆。 -/
 def stopOrder : RuntimeTree S → List String
   | leaf r => [r.plugin.name]
-  | node r l r' => l.stopOrder ++ r'.stopOrder ++ [r.plugin.name]
+  | node r l r' => r'.stopOrder ++ l.stopOrder ++ [r.plugin.name]
 
 theorem startOrder_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
     (RuntimeTree.node r l r').startOrder =
@@ -684,7 +758,15 @@ theorem startOrder_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
 
 theorem stopOrder_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
     (RuntimeTree.node r l r').stopOrder =
-      l.stopOrder ++ r'.stopOrder ++ [r.plugin.name] := rfl
+      r'.stopOrder ++ l.stopOrder ++ [r.plugin.name] := rfl
+
+/-- 子树停止顺序是启动顺序的逆。 -/
+theorem stopOrder_eq_reverse_startOrder (t : RuntimeTree S) :
+    t.stopOrder = t.startOrder.reverse := by
+  induction t with
+  | leaf r => rfl
+  | node r l r' ihl ihr =>
+      simp [stopOrder, startOrder, ihl, ihr, List.reverse_append]
 
 
 inductive LifecycleEvent where
@@ -701,11 +783,11 @@ def startTrace : RuntimeTree S → List (String × LifecycleEvent)
       (r.plugin.name, .start) :: (r.plugin.name, .activate) ::
         (l.startTrace ++ r'.startTrace)
 
-/-- 停止事件序列：左 -> 右 -> 父 stop/dispose。 -/
+/-- 停止事件序列：右 -> 左 -> 父 stop/dispose。 -/
 def stopTrace : RuntimeTree S → List (String × LifecycleEvent)
   | leaf r => [(r.plugin.name, .stop), (r.plugin.name, .dispose)]
   | node r l r' =>
-      l.stopTrace ++ r'.stopTrace ++
+      r'.stopTrace ++ l.stopTrace ++
         [(r.plugin.name, .stop), (r.plugin.name, .dispose)]
 
 theorem startTrace_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
@@ -715,7 +797,7 @@ theorem startTrace_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
 
 theorem stopTrace_node (r : PluginRuntime S) (l r' : RuntimeTree S) :
     (RuntimeTree.node r l r').stopTrace =
-      l.stopTrace ++ r'.stopTrace ++
+      r'.stopTrace ++ l.stopTrace ++
         [(r.plugin.name, .stop), (r.plugin.name, .dispose)] := rfl
 
 end RuntimeTree

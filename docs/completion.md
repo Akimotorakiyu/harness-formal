@@ -38,13 +38,13 @@
 
 | 内容 | 定理 |
 |---|---|
-| exact/compensating/irreversible | `exact_unload_restored`、`irreversible_unload_never_restored` |
+| exact/compensating/irreversible | `exact_unload_restored`、`compensating_unload_compensated`、`plugin_compensating_unload`、`irreversible_unload_never_restored` |
 | Ledger LIFO | `Ledger.revert_exact` |
 | 嵌套插件 | `NestedPlugin.revert_exact`、`exact_unload` |
 | 生命周期状态机 | `disposed_cannot_activate`、`active_cannot_start` |
 | handler | `chain_block_head`、`chain_modify_head` |
 | reactive 激活 | `activate_some_requires` |
-| 启动/停止顺序 | `startOrder_node`、`stopOrder_node`、`startTrace_node`、`stopTrace_node` |
+| 启动/停止顺序 | `startOrder_node`、`stopOrder_node`、`stopOrder_eq_reverse_startOrder`、`startTrace_node`、`stopTrace_node` |
 | 子先父后 dispose | `dispose_blocked_by_active_left/right` |
 | 实际树启动/停止 | `RuntimeTree.start`、`RuntimeTree.stop`、`start_leaf_active`、`start_allActive`、`stop_allDisposed` |
 
@@ -52,8 +52,7 @@
 
 | 内容 | 定理 |
 |---|---|
-| 状态枚举 | `WorkStatus.mem_all`、`WorkStatus.all_reachable`、`WorkTask.run_status_mem`、`DecisionStage.mem_all`、`Decision.run_stage_mem`、`DecisionStage.all_reachable` |
-| 转移封闭 | `WorkTask.step_status_mem`、`decision_step_stage_mem` |
+| 状态枚举 | `WorkStatus.mem_all`、`WorkStatus.all_reachable`、`DecisionStage.mem_all`、`DecisionStage.all_reachable` |
 | 状态可达 | `reachable_pending` … `reachable_revoked` |
 | 并发组原子启动 | `startAll_some_all_running` |
 | 分叉合并 | `join_requires_all_branches`、`failed_branch_blocks_join`、`joinDone_join_status`、`join_some_of_ready`、`join_some_join_status`、`join_some_dag` |
@@ -67,7 +66,7 @@
 | 独占竞态 | `exclusive_race_no_two_winners` |
 | 不可重入 | `holder_cannot_acquire` |
 | 释放转移 | `release_transfers_to_head` |
-| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf`、`request_granted_wf`、`request_queued_wf`、`service_wf`、`service_progress`、`serviceAny_progress`、`serviceAny_empties_single`、`serviceAny_waiters_empty`、`serviceAny_holders_nonempty`、`serviceAny_none_holders_empty`、`serviceAny_some_of_holders`、`release_capacity`、`service_capacity`、`serviceAny_capacity`、`Pool.drain`、`drain_waiters_empty`、`drain_wf`、`drain_capacity` |
+| N-slot 容量 | `admit_wf`、`release_wf`、`grantHead_wf`、`request_granted_wf`、`request_queued_wf`、`service_wf`、`service_progress`、`serviceAny_progress`、`serviceAny_empties_single`、`serviceAny_waiters_empty`、`serviceAny_holders_nonempty`、`serviceAny_none_holders_empty`、`serviceAny_some_of_holders`、`serviceAny_some_of_waiters_nonempty`、`release_capacity`、`service_capacity`、`serviceAny_capacity`、`Pool.drain`、`drain_waiters_empty`、`drain_wf`、`drain_capacity`；不变量 `wf_length_le_capacity`、`wf_holders_nodup`、`wf_waiters_nodup`、`wf_disjoint` |
 | 队首服务 | `grantHead_serves`、`grantHead_progress`、`release_service_progress` |
 | 有序获取无死锁 | `ordered_no_two_way_deadlock` |
 | wait-for graph 无环 | `ranked_no_cycle` |
@@ -82,6 +81,8 @@
 
 ## 6. 验证
 
-- `lake build`：77 jobs
-- `grep -RIn "sorry" Harness`：无结果
-- 新增：trace↔run、异步命令 trace、资源请求/服务、join 动作、实际树启动/停止、能力守卫
+- `lake build`：95 jobs
+- `grep -RIn "sorry" Harness ThirdPartyAnalysis`：无结果
+- 新增：trace↔run、异步命令 trace、资源请求/服务、join 动作、实际树启动/停止、能力守卫、
+  plugin unload 分类、Task.expire 状态守卫、board 状态相关 policy 与终态 halt、
+  Lock/Pool 去重与不变量、WorkflowSystem、LoopForge 统一实例

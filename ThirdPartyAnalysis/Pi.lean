@@ -7,11 +7,13 @@ Pi 把 harness 做成可扩展的骨架——会话是一棵树、上下文是�
 
 本文件形式化 Pi 的五组主张：
 
-1. **分支即上下文**：树只追加；活动分支是一条 parent 链；追加只扩展链，
-   压缩/切换活动分支不删除 store。
+1. **分支即上下文**：树只追加；活动分支是一条 parent 链；追加由 `nextParentOk`
+   门控并保持良构（`Session.WellFormed`），压缩/切换活动分支不删除 store，
+   切换的新分支必须来自 store。
 2. **压缩安全**：切点以「turn/批次」为单位，工具调用与结果作为原子 `toolBatch`
    一起保留；摘要只替换前缀。
-3. **阈值精确**：`contextTokens > contextWindow - reserveTokens` 是压缩触发的充要条件。
+3. **阈值精确**：`contextTokens > contextWindow - reserveTokens` 是压缩触发的充要条件，
+   `compactIfNeeded` 是读取该阈值的真实转移。
 4. **队列顺序**：steering 先于 follow-up；有工具工作时绝不消费 follow-up；
    投递只减不增；中止原样退回队列。
 5. **提示词增量**：section 的 diff/apply 精确复原当前提示词；
@@ -82,32 +84,65 @@ structure Session where
   active : List Entry
   deriving Repr
 
-/-- 追加只扩展 store 与活动分支。 -/
-def appendActive (s : Session) (e : Entry) : Session :=
+namespace Session
+
+/-- 会话良构：活动分支是一条链，并且分支上的每个条目都在持久 store 里。 -/
+structure WellFormed (s : Session) : Prop where
+  chain : Chain s.active
+  subset : ∀ e, e ∈ s.active → e ∈ s.store
+
+end Session
+
+/-- 追加只扩展 store 与活动分支；调用方必须证明新条目接在活动分支末尾。 -/
+def appendActive (s : Session) (e : Entry) (_h : nextParentOk s.active e) : Session :=
   { store := s.store ++ [e], active := s.active ++ [e] }
 
-theorem append_active_eq (s : Session) (e : Entry) :
-    (appendActive s e).active = s.active ++ [e] := rfl
+theorem append_active_eq (s : Session) (e : Entry) (h : nextParentOk s.active e) :
+    (appendActive s e h).active = s.active ++ [e] := rfl
 
-theorem append_store_eq (s : Session) (e : Entry) :
-    (appendActive s e).store = s.store ++ [e] := rfl
+theorem append_store_eq (s : Session) (e : Entry) (h : nextParentOk s.active e) :
+    (appendActive s e h).store = s.store ++ [e] := rfl
 
 /-- 旧活动分支是新活动分支的前缀：已有历史不被改写。 -/
-theorem old_active_still_present (s : Session) (e : Entry) (x : Entry)
-    (h : x ∈ s.active) : x ∈ (appendActive s e).active := by
-  simp [appendActive, h]
+theorem old_active_still_present (s : Session) (e : Entry) (h : nextParentOk s.active e)
+    (x : Entry) (hx : x ∈ s.active) : x ∈ (appendActive s e h).active := by
+  simp [appendActive, hx]
 
 /-- 新条目确实进入持久 store。 -/
-theorem appended_entry_in_store (s : Session) (e : Entry) :
-    e ∈ (appendActive s e).store := by
+theorem appended_entry_in_store (s : Session) (e : Entry) (h : nextParentOk s.active e) :
+    e ∈ (appendActive s e h).store := by
   simp [appendActive]
 
-/-- 切换活动分支只改变视图，不改变 store。 -/
-def switchActive (s : Session) (b : List Entry) : Session :=
+/-- 合法追加保持活动分支的链结构。 -/
+theorem appendActive_chain (s : Session) (e : Entry) (h : nextParentOk s.active e)
+    (hc : Chain s.active) : Chain (appendActive s e h).active := by
+  simpa [appendActive] using chain_append s.active e hc h
+
+/-- 在链上追加合法条目，良构性保持。 -/
+theorem appendActive_wellFormed (s : Session) (e : Entry) (h : nextParentOk s.active e)
+    (hwf : s.WellFormed) : (appendActive s e h).WellFormed := by
+  refine ⟨appendActive_chain s e h hwf.chain, ?_⟩
+  · intro x hx
+    simp only [appendActive, List.mem_append, List.mem_singleton] at hx ⊢
+    rcases hx with hx | rfl
+    · exact Or.inl (hwf.subset x hx)
+    · exact Or.inr rfl
+
+/-- 切换活动分支只改变视图，不改变 store；新分支必须来自 store。 -/
+def switchActive (s : Session) (b : List Entry) (_h : ∀ e, e ∈ b → e ∈ s.store) : Session :=
   { s with active := b }
 
-theorem switch_preserves_store (s : Session) (b : List Entry) :
-    (switchActive s b).store = s.store := rfl
+theorem switch_preserves_store (s : Session) (b : List Entry)
+    (h : ∀ e, e ∈ b → e ∈ s.store) :
+    (switchActive s b h).store = s.store := rfl
+
+/-- 切换之后活动分支上的条目仍然都在 store 里。 -/
+theorem switch_active_subset_store (s : Session) (b : List Entry)
+    (h : ∀ e, e ∈ b → e ∈ s.store) :
+    ∀ e, e ∈ (switchActive s b h).active → e ∈ (switchActive s b h).store := by
+  intro x hx
+  have hxb : x ∈ b := by simpa [switchActive] using hx
+  simpa [switchActive] using h x hxb
 
 /-- 压缩只替换活动分支的前缀，原始条目仍留在 store。 -/
 def compactActive (s : Session) (summary : Entry) (kept : List Entry) : Session :=
@@ -165,6 +200,33 @@ theorem shouldCompact_iff (tokens window reserve : Nat) :
 
 theorem shouldCompact_disabled (tokens window reserve : Nat) :
     shouldCompact false tokens window reserve = false := rfl
+
+/-- 阈值驱动的压缩转移：仅当 `shouldCompact` 为真时才把活动分支替换为摘要 + 保留项。 -/
+def compactIfNeeded (s : Session) (enabled : Bool) (tokens window reserve : Nat)
+    (summary : Entry) (kept : List Entry) : Session :=
+  if shouldCompact enabled tokens window reserve then compactActive s summary kept else s
+
+/-- 当被替换后的分支与旧分支可区分时，压缩确实发生 iff `shouldCompact` 为真。 -/
+theorem compactIfNeeded_iff {s : Session} {summary : Entry} {kept : List Entry}
+    (hne : s.active ≠ summary :: kept) (enabled : Bool) (tokens window reserve : Nat) :
+    compactIfNeeded s enabled tokens window reserve summary kept = compactActive s summary kept
+      ↔ shouldCompact enabled tokens window reserve = true := by
+  unfold compactIfNeeded
+  cases h : shouldCompact enabled tokens window reserve with
+  | true => simp
+  | false =>
+      simp only [compactActive, Bool.false_eq_true, iff_false]
+      intro hEq
+      exact hne (congrArg Session.active hEq)
+
+/-- 是否压缩都不改变持久 store。 -/
+theorem compactIfNeeded_preserves_store (s : Session) (enabled : Bool)
+    (tokens window reserve : Nat) (summary : Entry) (kept : List Entry) :
+    (compactIfNeeded s enabled tokens window reserve summary kept).store = s.store := by
+  unfold compactIfNeeded
+  split
+  · exact compact_preserves_store s summary kept
+  · rfl
 
 /-! ## 3. Steering 与 follow-up 队列 -/
 
@@ -326,15 +388,20 @@ theorem track_adds_new (seen new : List String) (x : String)
 
 /-- Pi 的核心不变量可以同时成立。 -/
 theorem pi_invariants
-    (s : Session) (e : Entry) (b : List Entry) (summary : Entry) (kept : List Entry)
-    (steps : List Step) (c : Compaction)
+    (s : Session) (hwf : s.WellFormed) (e : Entry) (hnext : nextParentOk s.active e)
+    (b : List Entry) (hsub : ∀ z, z ∈ b → z ∈ s.store)
+    (summary : Entry) (kept : List Entry)
+    (enabled : Bool) (steps : List Step) (c : Compaction)
     (q : Queues) (tw : Bool)
     (tokens window reserve : Nat)
     (prev cur : Sections) (selected hidden : List String) (t : String)
     (r : Resources) (x : String) (seen ops : List String) (y : String) :
-    (∀ z, z ∈ s.active → z ∈ (appendActive s e).active) ∧
-    (switchActive s b).store = s.store ∧
+    (∀ z, z ∈ s.active → z ∈ (appendActive s e hnext).active) ∧
+    (appendActive s e hnext).WellFormed ∧
+    (switchActive s b hsub).store = s.store ∧
+    (∀ z, z ∈ (switchActive s b hsub).active → z ∈ (switchActive s b hsub).store) ∧
     (compactActive s summary kept).store = s.store ∧
+    (compactIfNeeded s enabled tokens window reserve summary kept).store = s.store ∧
     (project steps (some c)).drop 1 = steps.drop c.firstKept ∧
     (shouldCompact true tokens window reserve = true ↔ tokens > window - reserve) ∧
     (tw = false → q.steering = [] → q.followUp = [] → (next q tw).1 = Delivery.idle) ∧
@@ -342,11 +409,13 @@ theorem pi_invariants
     (t ∈ hidden → t ∉ declared selected hidden) ∧
     (x ∈ r.projectContext → x ∈ loaded true r) ∧
     (y ∈ seen → y ∈ track seen ops) := by
-  refine ⟨?_, rfl, rfl, compaction_kept_eq steps c, shouldCompact_iff tokens window reserve,
+  refine ⟨old_active_still_present s e hnext, appendActive_wellFormed s e hnext hwf,
+          switch_preserves_store s b hsub, switch_active_subset_store s b hsub,
+          compact_preserves_store s summary kept,
+          compactIfNeeded_preserves_store s enabled tokens window reserve summary kept,
+          compaction_kept_eq steps c, shouldCompact_iff tokens window reserve,
           ?_, apply_diff prev cur, hidden_not_declared selected hidden t,
           trusted_loads_project_context r x, track_keeps_old seen ops y⟩
-  · intro z hz
-    exact old_active_still_present s e z hz
   · intro htw hst hf
     subst htw
     simp [next, hst, hf]

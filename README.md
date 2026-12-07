@@ -24,7 +24,8 @@
 lake build
 ```
 
-无 Mathlib 依赖。全部定理只使用 Lean 标准公理（`propext`，部分用 `Quot.sound`）。
+无 Mathlib 依赖。定理使用 Lean 标准公理：`propext`、部分 `Quot.sound`，以及
+`Classical.choice`（来自 `open Classical` 与 `noncomputable` 定义）。
 
 ## 仓库结构
 

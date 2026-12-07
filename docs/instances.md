@@ -156,7 +156,8 @@ def safetyToCheck : Codex.Safety → Harness.Check
 - `askUser → ask`
 - `reject → deny`
 
-`gateAlgebra` 用 `Codex.Safety` 作为 `C`、`Harness.BrokerDecision Unit` 作为 `B`：
+`gateAlgebra` 用 `Codex.Safety` 作为 `C`、`Harness.BrokerDecision Codex.Command` 作为 `B`、
+`Codex.Command`（`List String`，模型提交的命令 token 序列）作为 `I`：
 
 - `deny := .reject ""`
 - `ask := .askUser`
@@ -168,10 +169,16 @@ def safetyToCheck : Codex.Safety → Harness.Check
 - `CodexFramework.ask_maps_ask`
 - `CodexFramework.auto_maps_allow`
 - `CodexFramework.gateAlgebra` 的五个字段
+- `CodexFramework.assessPatch_empty_maps_deny`
+- `CodexFramework.assessPatch_unless_trusted_maps_ask`
+- `CodexFramework.assessPatch_never_unconstrained_maps_deny`
+- `CodexFramework.assessPatch_constrained_sandboxed_maps_allow`
+- `CodexFramework.guard_forbidden_maps_deny` / `guard_forbidden_no_exec`
 - `CodexFramework.deny_wins_maps` ← `Codex.compound_forbidden`
 
-Codex 的补丁安全是 `assessPatch`；适配层证明它映射到 gate 的三种同步判定，从而
-`deny`/`ask`/`allow` 的框架定律适用。
+Codex 的补丁安全是 `assessPatch`；适配层证明它的拒绝/询问/自动批准分别映射到 gate 的
+`deny`/`ask`/`allow`，从而框架定律适用。领域侧 `Codex.guard` 把 execpolicy、approval
+与 sandbox 组合成单一 `Safety`，其 forbidden 分支经适配层映射后永不执行。
 
 ### 领域定理（保留在 ThirdPartyAnalysis）
 
@@ -181,6 +188,10 @@ Codex 的补丁安全是 `assessPatch`；适配层证明它映射到 gate 的三
 - `Codex.dangerous_not_never_prompts`：危险命令至少 prompt。
 - `Codex.read_only_denies_write` / `workspace_write_requires_root`：sandbox。
 - `Codex.assessPatch` 系列：空补丁、UnlessTrusted、Never、Granular。
+- `Codex.guard_forbidden_never_executes` / `guard_sandbox_write_never_executes`：
+  组合 guard 下 forbidden 与 sandbox 拒绝写都不执行。
+- `Codex.policyDecision_unmatched` / `guard_never_unmatched_allows`：
+  未命中规则时消费 `unmatchedDecision`。
 - `Codex.assemble_total_le`：AGENTS.md 预算。
 
 ---

@@ -23,13 +23,13 @@ structure Lock where
 `acquire`：
 
 - 空锁 → `granted`，owner = 申请者；
-- 已占用且 owner 是别人 → `queued`，追加到 waiters；
+- 已占用且 owner 是别人 → `queued`，追加到 waiters（已在队列中则不重复入队）；
 - 已占用且 owner 是自己 → `rejected`（不可重入）。
 
 `release`：
 
 - 只有 owner 能释放；
-- 有 waiter 时把锁转给队首；
+- 有 waiter 时把锁转给队首（先剔除释放者自身，避免自锁转移）；
 - 没有 waiter 时清空 owner。
 
 ## 2. 竞态互斥
@@ -50,7 +50,7 @@ theorem exclusive_race_no_two_winners (a b : AgentId) :
 - `occupied_cannot_grant`：owner 是别人时，acquire 只能排队，不可能 grant；
 - `release_requires_owner`：只有 owner 能 release；
 - `nonowner_release_none`：非 owner release 无效果；
-- `release_transfers_to_head`：release 把锁转给 waiters 队首。
+- `release_transfers_to_head`：release 把锁转给 waiters 队首，且不会把锁转回释放者。
 
 ## 3. 有序获取与死锁
 
@@ -99,15 +99,20 @@ structure Pool where
 核心不变量：
 
 ```lean
-def Pool.wf (p) : Prop := p.holders.length ≤ p.capacity
+def Pool.wf (p) : Prop :=
+  p.holders.length ≤ p.capacity ∧
+  p.holders.Nodup ∧ p.waiters.Nodup ∧
+  (∀ a, a ∈ p.waiters → a ∉ p.holders)
 ```
 
 已证：
 
-- `admit_wf`：admit 后 holders 不超过 capacity；
-- `release_wf`：release 后仍不超过 capacity；
+- `admit_wf`：admit 后 holders 不超过 capacity，并保持去重/不相交；
+- `Pool.wf` 现在还要求 holders/waiters 无重复、waiters 与 holders 不相交；
+  `release_wf`：release 后仍保持该不变量；
 - `grantHead_wf`：grantHead 后仍不超过 capacity；
-- `grantHead_serves`：有槽且 waiters 非空时，队首变成 holder；
+- `grantHead_serves`：有槽、waiters 非空且队首不是 holder 时，队首变成 holder；
+  `grantHead_serves_of_wf` 从 `wf` 推出该前提；
 - `capacity_one_no_two`：capacity=1 时从空池 admit 两个 agent 不可能；
 - `grantHead_progress`：服务队首严格减少 waiters 长度；
 - `release_waiters`：release 不改变 waiters；

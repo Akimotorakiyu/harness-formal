@@ -61,21 +61,24 @@ theorem board_complete_refines_task (b : Board) (id : Nat) (a : AgentId)
 
 /-- board expire 在 `id` 上的投影等于 Task 的 expire。 -/
 theorem board_expire_refines_task (b : Board) (id : Nat) (t : OTask)
-    (ht : b.task id = some t) :
+    (ht : b.task id = some t) (hstate : t.state = .claimed) :
     (boardStep b () (.expire id)).map (fun p => p.1.task id) =
       some (some t.expire) := by
-  rw [board_expire_step b id t ht]
+  rw [board_expire_step b id t ht hstate]
   simp [Board.set_same]
 
 /-- `fairSystem` 的一次 tick 可细化为 board 的合法 claim + complete 两步。 -/
 theorem fair_tick_refines_boardSteps (s : FairState) (id : Nat) (rest : List Nat)
-    (t : OTask) (_hp : s.pending = id :: rest) (ht : s.board.task id = some t)
+    (t : OTask) (hp : s.pending = id :: rest) (ht : s.board.task id = some t)
     (hc : t.canClaim 0) :
-    ∃ b1,
-      boardStep s.board () (.claim id 0) = some (b1, ()) ∧
-      boardStep b1 () (.complete id 0 (t.claim 0 hc).epoch (t.claim 0 hc).token true) =
-        some (s.board.finish id 0, ()) :=
-  (board_finish_eq_claim_complete s.board id 0 t ht hc).2
+    fairSystem.tick s =
+        some ({ board := s.board.finish id 0, pending := rest }, .claim id 0) ∧
+      ∃ b1,
+        boardStep s.board () (.claim id 0) = some (b1, ()) ∧
+        boardStep b1 () (.complete id 0 (t.claim 0 hc).epoch (t.claim 0 hc).token true) =
+          some (s.board.finish id 0, ()) :=
+  ⟨fair_tick s id rest t hp ht hc,
+    (board_finish_eq_claim_complete s.board id 0 t ht hc).2⟩
 
 /-- 公平系统的一步完成队首任务；其 board 投影是 `finish`。 -/
 theorem fair_tick_board_projection (s : FairState) (id : Nat) (rest : List Nat)

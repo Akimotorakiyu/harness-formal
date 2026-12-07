@@ -35,18 +35,21 @@ theorem cancelled_tick_none (m : CancelSystem S C Cmd Cap) (s : S)
       simp [System.tick, hcur, hstep]
 
 /-- 超时后 epoch 前进：旧 worker 的 epoch 不再匹配。 -/
-theorem expire_epoch_ne (t : OTask) : t.expire.epoch ≠ t.epoch := by
-  simp [Harness.Orchestration.Task.expire]
+theorem expire_epoch_ne (t : OTask) (hstate : t.state = .claimed) :
+    t.expire.epoch ≠ t.epoch := by
+  simp [Harness.Orchestration.Task.expire, hstate]
 
 /-- 超时后 token 前进：旧 worker 的 token 不再匹配。 -/
-theorem expire_token_ne (t : OTask) : t.expire.token ≠ t.token := by
-  simp [Harness.Orchestration.Task.expire]
+theorem expire_token_ne (t : OTask) (hstate : t.state = .claimed) :
+    t.expire.token ≠ t.token := by
+  simp [Harness.Orchestration.Task.expire, hstate]
 
 /-- 超时后旧 worker 不能完成：epoch fencing。 -/
-theorem old_worker_cannot_complete_after_expire (t : OTask) (a : AgentId) (ok : Bool) :
+theorem old_worker_cannot_complete_after_expire (t : OTask) (a : AgentId) (ok : Bool)
+    (hstate : t.state = .claimed) :
     t.expire.complete a t.epoch t.token ok = none := by
   apply Harness.Orchestration.complete_stale_epoch
-  exact expire_epoch_ne t
+  exact expire_epoch_ne t hstate
 
 /-- 并发 claim 的互斥：一个 worker claim 后，另一个 worker 不能同时 claim。 -/
 theorem concurrent_claim_exclusive (t : OTask) (a b : AgentId) (h : t.canClaim a) :
@@ -54,13 +57,15 @@ theorem concurrent_claim_exclusive (t : OTask) (a b : AgentId) (h : t.canClaim a
   Harness.Linear.claim_blocks_other t a b h
 
 /-- 未到 maxAttempts 时超时回到 ready。 -/
-theorem timeout_requeues (t : OTask) (h : t.attempts + 1 < t.maxAttempts) :
+theorem timeout_requeues (t : OTask) (hstate : t.state = .claimed)
+    (h : t.attempts + 1 < t.maxAttempts) :
     t.expire.state = .ready :=
-  Harness.Orchestration.expire_requeue t h
+  Harness.Orchestration.expire_requeue t hstate h
 
 /-- 达到 maxAttempts 后超时变为 blocked（poison）。 -/
-theorem timeout_poison (t : OTask) (h : t.maxAttempts ≤ t.attempts + 1) :
+theorem timeout_poison (t : OTask) (hstate : t.state = .claimed)
+    (h : t.maxAttempts ≤ t.attempts + 1) :
     t.expire.state = .blocked :=
-  Harness.Orchestration.expire_poison t h
+  Harness.Orchestration.expire_poison t hstate h
 
 end Harness.Concurrency

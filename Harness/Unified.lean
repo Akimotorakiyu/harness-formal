@@ -137,13 +137,14 @@ noncomputable def taskStep (t : OTask) (_ : Unit) (c : OTaskCmd) : Option (OTask
       match t.complete a epoch token ok with
       | some t' => some (t', ())
       | none => none
-  | .expire => some (t.expire, ())
+  | .expire =>
+      if t.state = .claimed then some (t.expire, ()) else none
 
 def taskGuard (t : OTask) (_ : Unit) (c : OTaskCmd) : Prop :=
   match c with
   | .claim a => t.canClaim a
   | .complete a epoch token ok => t.complete a epoch token ok ≠ none
-  | .expire => True
+  | .expire => t.state = .claimed
 
 theorem taskStep_guard : ∀ (t : OTask) (κ : Unit) (c : OTaskCmd) (t' : OTask) (κ' : Unit),
     taskStep t κ c = some (t', κ') → taskGuard t κ c := by
@@ -157,17 +158,29 @@ theorem taskStep_guard : ∀ (t : OTask) (κ : Unit) (c : OTaskCmd) (t' : OTask)
       by_cases hc : t.complete a epoch token ok = none
       · simp [taskStep, hc] at h
       · simpa [taskGuard] using hc
-  | expire => trivial
+  | expire =>
+      by_cases hs : t.state = .claimed
+      · simpa [taskGuard] using hs
+      · have hnone : taskStep t κ .expire = none := by
+          simp [taskStep, hs]
+        simp [hnone] at h
 
-/-- 编排单元也满足统一 System 契约。 -/
-noncomputable def taskSystem : System OTask Unit OTaskCmd Unit where
-  view _ := ()
-  policy _ := .expire
+/-- 单任务策略：ready 就 claim；claimed 就完成；其它状态没有可执行命令。 -/
+noncomputable def taskPolicy (t : OTask) : OTaskCmd :=
+  if t.canClaim 0 then .claim 0
+  else if t.state = .claimed then
+    .complete (t.assignee.getD 0) t.epoch t.token true
+  else .expire
+
+/-- 编排单元也满足统一 System 契约；`view` 暴露状态以便 policy 做决策。 -/
+noncomputable def taskSystem : System OTask OTask OTaskCmd Unit where
+  view t := t
+  policy := taskPolicy
   current _ := some ()
   guard := taskGuard
   step := taskStep
   commit s _ := s
-  halt t _ := t.state = .completed ∨ t.state = .failed ∨ t.state = .blocked
+  halt t _ := t.state.isTerminal
   step_guard := taskStep_guard
 
 theorem task_claim_step (t : OTask) (a : AgentId) (h : t.canClaim a) :
@@ -179,8 +192,13 @@ theorem task_stale_complete_none (t : OTask) (a : AgentId) (epoch token : Nat) (
     taskStep t () (.complete a epoch token ok) = none := by
   simp [taskStep, h]
 
-theorem task_expire_step (t : OTask) :
-    taskStep t () .expire = some (t.expire, ()) := rfl
+theorem task_expire_step (t : OTask) (hstate : t.state = .claimed) :
+    taskStep t () .expire = some (t.expire, ()) := by
+  simp [taskStep, hstate]
+
+theorem task_expire_not_claimed (t : OTask) (hstate : t.state ≠ .claimed) :
+    taskStep t () .expire = none := by
+  simp [taskStep, hstate]
 
 
 /-! ## 实例 3：多任务 board -/
@@ -219,12 +237,19 @@ theorem Board.set_other (b : Board) (id other : Nat) (t : OTask) (h : other ≠ 
     (b.set id t).task other = b.task other := by
   simp [Board.set, h]
 
-/-- 板上没有 ready 任务：halt 条件。 -/
+/-- 板上没有 ready 任务：进展性的反面条件，不是 halt 条件。 -/
 def Board.noReady (b : Board) : Bool :=
   b.ids.all (fun id =>
     match b.task id with
     | none => true
     | some t => t.state != .ready)
+
+/-- 板上所有任务都进入终态：真正的 halt 条件。 -/
+def Board.allTerminal (b : Board) : Bool :=
+  b.ids.all (fun id =>
+    match b.task id with
+    | none => true
+    | some t => t.state.isTerminal)
 
 /-- 板上某个任务可被 `a` claim。 -/
 def Board.readyTask (b : Board) (id : Nat) (a : AgentId) : Prop :=
@@ -235,7 +260,7 @@ def boardGuard (b : Board) (_ : Unit) (c : BoardCmd) : Prop :=
   | .claim id a => b.readyTask id a
   | .complete id a epoch token ok =>
       ∃ t, b.task id = some t ∧ t.complete a epoch token ok ≠ none
-  | .expire id => ∃ t, b.task id = some t
+  | .expire id => ∃ t, b.task id = some t ∧ t.state = .claimed
 
 noncomputable def boardStep (b : Board) (_ : Unit) (c : BoardCmd) : Option (Board × Unit) :=
   match c with
@@ -253,13 +278,31 @@ noncomputable def boardStep (b : Board) (_ : Unit) (c : BoardCmd) : Option (Boar
       | none => none
   | .expire id =>
       match b.task id with
-      | some t => some (b.set id t.expire, ())
+      | some t => if t.state = .claimed then some (b.set id t.expire, ()) else none
       | none => none
 
 def boardCommit (b : Board) (c : BoardCmd) : Board :=
   { b with events := b.events ++ [BoardEvent.ofCmd c] }
 
-def boardHalt (b : Board) (_ : BoardCmd) : Bool := b.noReady
+def boardHalt (b : Board) (_ : BoardCmd) : Bool := b.allTerminal
+
+/-- 选第一个可 claim 的 ready 任务；否则选第一个 claimed 任务完成它。 -/
+noncomputable def boardPolicy (b : Board) : BoardCmd :=
+  match b.ids.find? (fun id =>
+      match b.task id with
+      | some t => decide (t.canClaim 0)
+      | none => false) with
+  | some id => .claim id 0
+  | none =>
+      match b.ids.find? (fun id =>
+          match b.task id with
+          | some t => decide (t.state = .claimed)
+          | none => false) with
+      | some id =>
+          match b.task id with
+          | some t => .complete id (t.assignee.getD 0) t.epoch t.token true
+          | none => .expire 0
+      | none => .expire 0
 
 theorem boardStep_guard : ∀ (b : Board) (κ : Unit) (c : BoardCmd) (b' : Board) (κ' : Unit),
     boardStep b κ c = some (b', κ') → boardGuard b κ c := by
@@ -282,12 +325,17 @@ theorem boardStep_guard : ∀ (b : Board) (κ : Unit) (c : BoardCmd) (b' : Board
   | expire id =>
       cases ht : b.task id with
       | none => simp [boardStep, ht] at h
-      | some t => exact ⟨t, ht⟩
+      | some t =>
+          by_cases hs : t.state = .claimed
+          · exact ⟨t, ht, hs⟩
+          · have hnone : boardStep b κ (.expire id) = none := by
+              simp [boardStep, ht, hs]
+            simp [hnone] at h
 
 /-- 多任务 board 接入统一 System：`Cap = Unit`，事件由 `commit` 追加。 -/
-noncomputable def boardSystem : System Board Unit BoardCmd Unit where
-  view _ := ()
-  policy _ := .expire 0
+noncomputable def boardSystem : System Board Board BoardCmd Unit where
+  view b := b
+  policy := boardPolicy
   current _ := some ()
   guard := boardGuard
   step := boardStep
@@ -316,9 +364,14 @@ theorem board_complete_stale (b : Board) (id : Nat) (a : AgentId) (epoch token :
   simp [boardStep, ht, h]
 
 theorem board_expire_step (b : Board) (id : Nat) (t : OTask)
-    (ht : b.task id = some t) :
+    (ht : b.task id = some t) (hstate : t.state = .claimed) :
     boardStep b () (.expire id) = some (b.set id t.expire, ()) := by
-  simp [boardStep, ht]
+  simp [boardStep, ht, hstate]
+
+theorem board_expire_not_claimed (b : Board) (id : Nat) (t : OTask)
+    (ht : b.task id = some t) (hstate : t.state ≠ .claimed) :
+    boardStep b () (.expire id) = none := by
+  simp [boardStep, ht, hstate]
 
 /-- claim 一个任务不会改变另一个任务。 -/
 theorem board_claim_preserves_other (b : Board) (id other : Nat) (a : AgentId)
@@ -332,9 +385,9 @@ theorem board_commit_appends (b : Board) (c : BoardCmd) :
     (boardCommit b c).events = b.events ++ [BoardEvent.ofCmd c] := by
   simp [boardCommit]
 
-/-- halt 等价于板上没有 ready 任务。 -/
+/-- halt 等价于板上所有任务都进入终态。 -/
 theorem board_halt_iff (b : Board) (c : BoardCmd) :
-    boardHalt b c = true ↔ b.noReady = true := by
+    boardHalt b c = true ↔ b.allTerminal = true := by
   rfl
 
 /-- board 级一步 halt 后，统一回路不再继续。 -/
@@ -347,8 +400,8 @@ theorem board_run_halted (b b' : Board) (c : BoardCmd) (n : Nat)
 
 /-! ## Board 的进展性 -/
 
-/-- 从「不是 halted」推出板上存在一个 ready 任务。 -/
-theorem board_not_halted_has_ready (b : Board) (h : b.noReady = false) :
+/-- 从 `noReady = false` 推出板上存在一个 ready 任务。 -/
+theorem board_noReady_has_ready (b : Board) (h : b.noReady = false) :
     ∃ id, id ∈ b.ids ∧ ∃ t, b.task id = some t ∧ t.state = .ready := by
   unfold Board.noReady at h
   obtain ⟨id, hid, hnot⟩ := List.all_eq_false.mp h
@@ -371,17 +424,17 @@ theorem board_not_halted_has_ready (b : Board) (h : b.noReady = false) :
 def Board.claimable (b : Board) : Prop :=
   ∃ id, id ∈ b.ids ∧ ∃ t, b.task id = some t ∧ ∃ a, t.canClaim a
 
-/-- 进展性：若 board 未 halt，且每个 ready 任务都有一个可 claim 的 agent，
+/-- 进展性：若 `noReady = false`，且每个 ready 任务都有一个可 claim 的 agent，
     则存在可 claim 的任务。 -/
 theorem board_progress (b : Board) (h : b.noReady = false)
     (hclaim : ∀ id t, id ∈ b.ids → b.task id = some t →
       t.state = .ready → ∃ a, t.canClaim a) :
     b.claimable := by
-  obtain ⟨id, hid, t, ht, hstate⟩ := board_not_halted_has_ready b h
+  obtain ⟨id, hid, t, ht, hstate⟩ := board_noReady_has_ready b h
   obtain ⟨a, hc⟩ := hclaim id t hid ht hstate
   exact ⟨id, hid, t, ht, a, hc⟩
 
-/-- 进展性（单步）：若 board 未 halt 且 ready 任务都可 claim，
+/-- 进展性（单步）：若 `noReady = false` 且 ready 任务都可 claim，
     则存在一条 enabled 的 claim step。 -/
 theorem board_progress_step (b : Board) (h : b.noReady = false)
     (hclaim : ∀ id t, id ∈ b.ids → b.task id = some t →

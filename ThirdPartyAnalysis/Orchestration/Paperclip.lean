@@ -35,6 +35,20 @@ structure Issue where
   maxAttempts : Nat := 3
   deriving Repr
 
+/-- 为 issue 注入预算上限（默认 limit = 0 时任何 claim 都不满足预算）。 -/
+def Issue.fund (i : Issue) (limit : Nat) : Issue :=
+  { i with budget := { i.budget with limit := limit } }
+
+/-- 审批通过：gate 决议为 true（默认 gate 未决议时 claim 不可用）。 -/
+def Issue.approve (i : Issue) : Issue :=
+  { i with gate := { resolution := some true } }
+
+theorem fund_sets_limit (i : Issue) (limit : Nat) :
+    (i.fund limit).budget.limit = limit := rfl
+
+theorem approve_sets_gate (i : Issue) :
+    (i.approve).gate.resolution = some true := rfl
+
 /-- pool claim 的资格：未分配、未阻塞、预算允许、审批通过、无活跃租约。 -/
 def Issue.eligible (i : Issue) (_a : AgentId) : Prop :=
   i.assignee = none ∧
@@ -74,21 +88,46 @@ theorem lease_held_not_eligible (i : Issue) (a : AgentId) (l : Lease)
   rw [h] at hnone
   simp at hnone
 
-/-- 成功 claim：设置 assignee、状态 claimed、epoch+1、租约。 -/
-def claim (i : Issue) (a : AgentId) (token : Nat) (_h : i.eligible a) : Issue × Lease :=
+/-- 审批 + 预算注入后，未分配/未阻塞/无租约的 issue 即可 pool claim。 -/
+theorem approve_fund_eligible (i : Issue) (a : AgentId) (limit : Nat)
+    (hassignee : i.assignee = none) (hblocked : i.blocked = false)
+    (hlease : i.lease = none) (hspent : i.budget.spent < limit) :
+    ((i.approve).fund limit).eligible a := by
+  simp [Issue.eligible, Issue.approve, Issue.fund, Budget.admits,
+    hassignee, hblocked, hlease, hspent]
+
+/-- 默认 issue 先 approve 再 fund 之后即可 claim。 -/
+theorem default_approve_fund_eligible (a : AgentId) :
+    ((({} : Issue).approve).fund 1).eligible a := by
+  refine approve_fund_eligible _ a 1 rfl rfl rfl ?_
+  simp
+
+/-- 成功 claim：设置 assignee、状态 claimed、epoch+1、租约；租约从 now 起算 ttl。 -/
+def claim (i : Issue) (a : AgentId) (now ttl token : Nat)
+    (_h : i.eligible a) : Issue × Lease :=
   let lease : Lease :=
-    { epoch := i.epoch + 1, token := token, expires := 300, attempts := i.attempts }
+    { epoch := i.epoch + 1, token := token, expires := now + ttl, attempts := i.attempts }
   ({ i with
       assignee := some a
       state := .claimed
       lease := some lease
       epoch := i.epoch + 1 }, lease)
 
-theorem claim_sets_assignee (i : Issue) (a : AgentId) (token : Nat) (h : i.eligible a) :
-    (claim i a token h).1.assignee = some a := rfl
+theorem claim_sets_assignee (i : Issue) (a : AgentId) (now ttl token : Nat)
+    (h : i.eligible a) : (claim i a now ttl token h).1.assignee = some a := rfl
 
-theorem claim_sets_claimed (i : Issue) (a : AgentId) (token : Nat) (h : i.eligible a) :
-    (claim i a token h).1.state = .claimed := rfl
+theorem claim_sets_claimed (i : Issue) (a : AgentId) (now ttl token : Nat)
+    (h : i.eligible a) : (claim i a now ttl token h).1.state = .claimed := rfl
+
+theorem claim_expires_exactly (i : Issue) (a : AgentId) (now ttl token : Nat)
+    (h : i.eligible a) : (claim i a now ttl token h).2.expires = now + ttl := rfl
+
+/-- claim 在任意 now 立即可用（ttl > 0），并在 now + ttl 到期。 -/
+theorem claim_live_at_now (i : Issue) (a : AgentId) (now ttl token : Nat)
+    (h : i.eligible a) (httl : 0 < ttl) :
+    now < (claim i a now ttl token h).2.expires := by
+  simp [claim]
+  omega
 
 /-- 租约写操作必须匹配当前 epoch + token，且未过期；否则 fail closed。 -/
 def Issue.mutate (i : Issue) (l : Lease) (now : Nat) : Option Issue :=
@@ -143,12 +182,17 @@ theorem expire_increments_epoch (i : Issue) (l : Lease) (h : i.lease = some l) :
   · simp [Issue.expire, h, hc]
   · simp [Issue.expire, h, hc]
 
+/-- expire 只对持有租约的 issue 生效；无租约时原样返回。 -/
+theorem expire_no_lease (i : Issue) (h : i.lease = none) : i.expire = i := by
+  simp [Issue.expire, h]
+
 /-- 单一 assignee：claim 后另一个 agent 不能再次 pool claim。 -/
-theorem single_assignee_after_claim (i : Issue) (a b : AgentId) (token : Nat)
+theorem single_assignee_after_claim (i : Issue) (a b : AgentId) (now ttl token : Nat)
     (h : i.eligible a) :
-    ¬ (claim i a token h).1.eligible b := by
+    ¬ (claim i a now ttl token h).1.eligible b := by
   intro hb
-  have hsome : (claim i a token h).1.assignee = some a := claim_sets_assignee i a token h
-  exact assigned_not_pool_eligible (claim i a token h).1 b a hsome hb
+  have hsome : (claim i a now ttl token h).1.assignee = some a :=
+    claim_sets_assignee i a now ttl token h
+  exact assigned_not_pool_eligible (claim i a now ttl token h).1 b a hsome hb
 
 end PaperclipOrchestration

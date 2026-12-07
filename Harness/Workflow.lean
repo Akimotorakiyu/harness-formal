@@ -96,10 +96,6 @@ def WorkTask.step (t : WorkTask) (a : WorkAction) : Option WorkTask :=
   | .reject, .blocked => some { t with status := .rejected }
   | _, _ => none
 
-theorem WorkTask.step_status_mem (t : WorkTask) (a : WorkAction)
-    (t' : WorkTask) (_h : t.step a = some t') : t'.status ∈ WorkStatus.all :=
-  WorkStatus.mem_all t'.status
-
 /-- 启动后进入 running；不会出现“启动但还在 ready”。 -/
 theorem start_enters_running (t t' : WorkTask)
     (h : t.step .start = some t') : t'.status = .running := by
@@ -573,10 +569,6 @@ theorem revoke_after_accept (d d' : Decision)
   subst d'
   rfl
 
-theorem decision_step_stage_mem (d : Decision) (a : DecisionAction)
-    (d' : Decision) (_h : d.step a = some d') : d'.stage ∈ DecisionStage.all :=
-  DecisionStage.mem_all d'.stage
-
 /-- 所有业务状态都可达：给出每个状态的具体动作序列。 -/
 def WorkTask.run (t : WorkTask) : List WorkAction → Option WorkTask
   | [] => some t
@@ -718,15 +710,5 @@ theorem decision_run_revision_monotone (d d' : Decision)
           omega
 
 
-
-theorem WorkTask.run_status_mem (t : WorkTask) (actions : List WorkAction)
-    (t' : WorkTask) (_h : t.run actions = some t') :
-    t'.status ∈ WorkStatus.all :=
-  WorkStatus.mem_all t'.status
-
-theorem Decision.run_stage_mem (d : Decision) (actions : List DecisionAction)
-    (d' : Decision) (_h : d.run actions = some d') :
-    d'.stage ∈ DecisionStage.all :=
-  DecisionStage.mem_all d'.stage
 
 end Harness.Workflow

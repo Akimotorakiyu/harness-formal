@@ -218,20 +218,21 @@ def startOrder : RuntimeTree S → List String
 
 def stopOrder : RuntimeTree S → List String
   | leaf r => [r.plugin.name]
-  | node r l r' => l.stopOrder ++ r'.stopOrder ++ [r.plugin.name]
+  | node r l r' => r'.stopOrder ++ l.stopOrder ++ [r.plugin.name]
 ```
 
 即：
 
 - 启动：父 → 左 → 右；
-- 停止：左 → 右 → 父。
+- 停止：右 → 左 → 父（启动顺序的严格逆）。
 
 定理：
 
 - `startOrder_node`：父在启动序列最前；
 - `stopOrder_node`：父在停止序列最后；
+- `stopOrder_eq_reverse_startOrder`：停止顺序等于启动顺序的逆；
 - `startTrace_node`：实际事件序列是父 start/activate → 左 → 右；
-- `stopTrace_node`：实际停止事件是左 → 右 → 父 stop/dispose。
+- `stopTrace_node`：实际停止事件是右 → 左 → 父 stop/dispose。
 
 reactive 激活：
 

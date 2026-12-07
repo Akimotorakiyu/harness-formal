@@ -32,8 +32,8 @@ Orca 的模型是 **Run（namespace + coordinator inbox）→ Task → Dispatch�
 
 形式化：
 
-- `dispatchTask` 只在 `Task.canClaim` 成立时创建，结果状态 `claimed`
-  （`dispatch_requires_ready`）。
+- `dispatchTask` 只在 `Task.canClaim` 成立时创建，结果状态 `claimed`；
+  Dispatch 显式携带 task id（`dispatch_identifies_task`、`dispatch_requires_ready`）。
 - `workerDone` 只接受当前活跃、未报告过的 dispatch；第二次返回 `none`
   （`worker_done_once`）。
 - 过期/不活跃 dispatch 被拒绝（`stale_dispatch_rejected`、`inactive_dispatch_rejected`）。
@@ -42,8 +42,9 @@ Orca 的模型是 **Run（namespace + coordinator inbox）→ Task → Dispatch�
 - 消息 FIFO：`check` 取队首，原邮箱的 peek 仍看到队首
   （`check_fifo`、`peek_unchanged_after_check`）。
 - gate 第一个决议生效，冲突拒绝（`gate_first_resolution`、`gate_conflict`）。
-- 无退出证据 `stop` 不结算；`abandon` 只 fence 不杀进程
-  （`stop_unknown_keeps_alive`、`abandon_does_not_kill`）。
+- 无退出证据 `stop` 不结算；`abandon` 只 fence 不杀进程，fenced worker 不能完成 dispatch
+  （`stop_unknown_keeps_alive`、`abandon_does_not_kill`、`abandon_fences`、
+  `fenced_worker_cannot_complete`、`cancel_rejects_completion`）。
 
 **边界**：没有形式化 Run 的嵌套 coordinator、group address、远程 host 选择与
 `worker_done` 的 outcome 语义；dispatch 的进程状态只建模为布尔。
@@ -62,8 +63,10 @@ autopilot 负责 trigger → run → dispatch，daemon 在自有 runtime 上拉�
   （`all_blockers_resolved_ready`）。
 - squad 的 autopilot 路由到 leader（`squad_routes_to_leader`、
   `autopilot_squad_targets_leader`）。
-- autopilot 被拒绝/不活跃时不 dispatch（`skipped_no_dispatch`、`inactive_no_dispatch`）。
-- 并发上限阻止继续 dispatch（`at_cap_not_admitted`）。
+- autopilot 被拒绝/不活跃/并发已满时不 dispatch（`skipped_no_dispatch`、
+  `inactive_no_dispatch`、`at_cap_no_dispatch`）。
+- dispatch 路由到 squad leader 或 agent 本身（`dispatch_routes_to_target`、
+  `dispatch_targets_leader`、`dispatch_targets_agent`）。
 - steering 进入当前 run，不新建 run（`steer_keeps_run_id`、`steer_appends_current_run`）。
 
 **边界**：没有形式化 webhook 幂等、schedule 时区、squad leader 的权限/可见性、
@@ -83,8 +86,10 @@ pull pool 共存，pull 使用 **fenced TTL lease**（`claimEpoch + claimToken`�
 - blocked、超预算、未通过审批 gate、已有 lease 的任务都不可 claim
   （`blocked_not_eligible`、`over_budget_not_eligible`、
   `gate_unresolved_not_eligible`、`lease_held_not_eligible`）。
-- claim 设置单一 assignee 与 claimed 状态（`claim_sets_assignee`、
-  `claim_sets_claimed`）。
+- 审批与预算可通过 `Issue.approve` / `Issue.fund` 进入（`approve_sets_gate`、
+  `fund_sets_limit`、`approve_fund_eligible`、`default_approve_fund_eligible`）。
+- claim 设置单一 assignee、claimed 状态与真实的 `now + ttl` 租约
+  （`claim_sets_assignee`、`claim_sets_claimed`、`claim_expires_exactly`、`claim_live_at_now`）。
 - stale epoch / stale token / 过期 lease 的写回 fail closed
   （`stale_epoch_rejected`、`stale_token_rejected`、`expired_rejected`）。
 - 到期未超过 `maxAttempts` 回到 ready，否则 blocked
@@ -105,10 +110,10 @@ provider 可切换，event-sourced orchestrator 先提交 event 再执行 effect
 
 - delegated subagent 的权限不得超过父 thread（`delegated_permission_subset`、
   `delegated_permission_read`）。
-- 父线程停止时，取消集合中的父/子都被标记 stopped
-  （`stop_parent_and_child`）。
+- 父线程停止时，按 parent 链递归停止整棵子树，且不停止无关线程
+  （`stopSubtree`、`stop_parent_and_child`、`stopSubtree_does_not_stop_unrelated`）。
 - ack 表示 command 已提交（`t3_ack_after_commit`）；effect 必须在 commit 之后
-  （`t3_effect_requires_commit`）。
+  （`t3_effect_requires_commit`，对任意 journal 可满足；`t3_effect_after_commit` 给出提交后可生效的见证）。
 - provider turn 结束（run completed）可以先于 checkpoint 提交
   （`run_completed_checkpoint_pending`）。
 - handoff 历史 ≤ cap，新 prompt 不被历史预算截断
@@ -139,8 +144,10 @@ DeerFlow 2.0 的编排分两层：
 - `same_call_different_dispatch_distinct`：同一 call id 的不同 AIMessage 是两次 delegation。
 - `failed_dep_not_ready`：失败依赖阻止 batch item 就绪。
 - `decision_no_self_dependency`：Coordinator 计划内不允许自依赖。
-- `submit_same_idempotent` / `submit_different_conflict`：已接受 decision 幂等且不可改。
-- `root_success_requires_all`：根任务成功要求当前 decision 的所有子任务成功。
+- `submit_rejects_invalid` / `submit_same_idempotent` / `submit_different_conflict`：
+  非法 decision 被拒绝；已接受 decision 幂等且不可改。
+- `rootOutcome_nil` / `root_success_requires_all`：空计划不能成功；根任务成功要求
+  当前 decision 的所有子任务成功。
 - `cancel_fences_old_epoch`：取消后旧 epoch 的完成被拒绝。
 - `completed_has_no_error` / `noncompleted_has_no_result`：状态契约的终态字段约束。
 
@@ -168,9 +175,11 @@ LoopForge 用 **LOOP** 描述一次交付：Agent、Script、Human gate、Sub-LO
 - `spend_none_of_exhausted` / `spend_bounded`：`MaxReworks` 耗尽后拒绝继续返工。
 - `stale_generation_rejected` / `stale_failure_rejected` / `success_ignores_attempt`：
   generation 不匹配的结果不能提交；失败必须匹配当前 attempt；成功可以晚于 attempt 递增落地。
-- `old_attempt_artifact_stale`：旧 attempt 的产物标记 stale，不进入下游输入。
+- `old_attempt_artifact_stale` / `stale_flag_stale` / `current_artifact_visible`：
+  旧 attempt 或显式 stale 标记的产物不进入下游输入。
 - `retry_keeps_succeeded_sibling` / `retry_revives_cancelled_sibling`：
-  从指定节点重跑恢复被取消的并行分支，同时保留无关的已成功兄弟。
+  从指定节点重跑恢复被取消的并行分支，同时保留无关的已成功兄弟；
+  `retry_accepts_succeeded` 证明已成功节点也可作为重跑起点。
 - `claim_requires_queued` / `claimed_not_reclaimable` / `expire_fences_old_owner`：
   runner 任务租约的单一 claim、owner 校验与过期 fencing。
 
@@ -178,18 +187,29 @@ LoopForge 用 **LOOP** 描述一次交付：Agent、Script、Human gate、Sub-LO
 
 - `LoopRunState`：冻结的 workflow、节点 status/attempt、generation、route、rework、
   shared workspace 与事件日志；
-- `LoopRunCmd`：start / complete / skip / approve / reject / retry / cancel / nop；
+- `LoopRunCmd`：start / complete / skip / awaitGate / approve / reject / retry /
+  cancel / bumpGeneration / claimRunner / startRunner / completeRunner /
+  expireRunner / nop；
 - `loopForgeSystem : System LoopRunState LoopRunState LoopRunCmd Unit`：
   `guard` 统一表达依赖/汇合就绪、generation/attempt 匹配、返工预算与 gate 状态；
   `step` 成功蕴含 `guard`（`step_guard`）；`commit` 追加事件；`halt` 扫描终态。
 - `loopForgeWorkflowSystem : WorkflowSystem Workflow LoopRunState ...`：
   `Harness/WorkflowSystem.lean` 提供的 workflow-as-data + 外部恢复扩展；
-  `definition` 是冻结的 `Workflow`，`waiting` 是存在 `waiting_approval` 节点，
-  `resume` 只接受 gate 的 approve/reject。
+  `definition` 是冻结的 `Workflow`，`waiting` 是存在真实的 `waiting_approval` 节点，
+  `resume` 只接受 gate 的 approve/reject。`awaitGate` 把就绪 pending 节点送入
+  `waitingApproval`（`awaitGate_reaches_waiting`、`gateExample_await_reachable`）。
 - 从统一层落回 LoopForge：`loopForge_step_implies_guard`、
-  `complete_stale_generation_rejected`、`complete_stale_attempt_rejected`、
-  `reject_preserves_workspace`、`retry_preserves_workspace`、
-  `loopForge_runWith_definition`（整条外部命令序列保持 workflow 快照不变）。
+  `complete_stale_generation_rejected`、`complete_stale_failure_rejected`、
+  `complete_late_success_accepted`、`reject_preserves_workspace`、
+  `retry_preserves_workspace`、`loopForge_runWith_definition`（整条外部命令序列保持
+  workflow 快照不变）。
+- `bumpGeneration` 推进 run generation（`bumpGeneration_increases`）；
+  `.complete` 的 guard 直接使用 `shouldCommit`。
+- `policy` 会 awaitGate / start / skip / complete，失败边按 skipped 传播；
+  `loopForge_run_terminates_or_stuck` 给出有界终止，显式假设版
+  `loopForge_run_reaches_allTerminal_or_halt` 把 stuck 连到全终态。
+- runner 租约命令直接作用在 `LoopRunState.runner`（`claimRunner_runs`、
+  `startRunner_runs`、`completeRunner_runs`、`expireRunner_runs`）。
 
 **并行分支调度**：`ThirdPartyAnalysis/Orchestration/LoopForgeScheduler.lean`
 

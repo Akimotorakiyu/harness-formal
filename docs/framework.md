@@ -286,8 +286,8 @@ structure Effect (S) where
 
 `Harness/Unified.lean` 的 board 实例进一步证明调度层的活性性质：
 
-- **单步进展性**：未 halt 的 board 一定存在 ready 任务
-  （`board_not_halted_has_ready`）；若每个 ready 任务都有可 claim 的 agent，
+- **单步进展性**：`b.noReady = false` 的 board 一定存在 ready 任务
+  （`board_noReady_has_ready`）；若每个 ready 任务都有可 claim 的 agent，
   则存在可 claim 任务（`board_progress`）和一条 enabled 的 claim step
   （`board_progress_step`）。
 - **顺序公平调度**：`Board.schedule` 按 `b.ids` 顺序完成每个任务；
@@ -342,12 +342,13 @@ structure Effect (S) where
 
 - `exclusive_race_no_two_winners`：两个 agent 不可能同时拿到 grant；
 - `release_requires_owner`：只有 owner 能 release；
-- `release_transfers_to_head`：release 把锁转给 waiters 队首；
+- `release_transfers_to_head`：release 把锁转给 waiters 队首，并剔除释放者自身；
 - `ordered_no_two_way_deadlock`：按资源顺序获取不会形成两方互相等待的环。
 
 `Harness/ResourcePool.lean` 进一步把容量推广到 N：
 `admit_wf`、`release_wf`、`grantHead_wf` 保持 `holders.length ≤ capacity`，
-`grantHead_serves` 把队首 waiter 转成 holder，`capacity_one_no_two` 给出独占特例。
+`grantHead_serves` 在队首未持有槽位时把 waiter 转成 holder；`grantHead_serves_of_wf`
+从 `wf` 推出该前提，`capacity_one_no_two` 给出独占特例。
 
 细节见 [resource-race.md](resource-race.md)。
 
@@ -360,7 +361,7 @@ structure Effect (S) where
 - 分叉/合并：`joinReady` 要求 DAG ready 且所有分支 succeeded；
 - 失败/重试：失败进入 retrying 或 failed，retry 推进 epoch；
 - 决策：调研 → 方案 → 裁决 → 接受/拒绝/撤销；
-- 完备性：状态/动作枚举、转移封闭、每个状态都有可达路径。
+- 完备性：状态/动作枚举是完备的；`step` 的输出仍在枚举内（平凡），每个状态都有可达路径。
 
 关键定理：`startAll_some_all_running`、`join_requires_all_branches`、
 `failed_branch_blocks_join`、`retry_requires_retrying`、`retry_increments_epoch`、
@@ -428,7 +429,8 @@ def System.run  (m) : Nat → S → S
 | 多任务 `Board` | `Unit` | claim / complete / expire | 追加 `BoardEvent` | `boardSystem`、`board_claim_step`、`board_run_halted` |
 
 - `Machine.run_eq_system`：单 agent 的 `Machine.run` 与 `System.run` 在相同 fuel 下完全一致。
-- `boardSystem` 是多任务 board 级实例；`fairSystem` 进一步给出 state-dependent 公平策略
+- `boardSystem` 是多任务 board 级实例，`boardPolicy` 是 state-dependent 的
+  claim/complete 调度器；`fairSystem` 进一步给出顺序公平策略
   与 `System.run` 终止（`fair_run_terminates`）。它们的进展性、顺序公平终止与公平性见
   [第 3.1 节](#31-进展性终止与公平性)。
 - 单任务与多任务实例都用 `Task` 自身的 `epoch + token` 作为归属凭证；`Cap = Unit`
@@ -536,27 +538,29 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   `peek_unchanged_after_check`、`stop_unknown_keeps_alive`。
 - Multica：`ThirdPartyAnalysis/Orchestration/Multica.lean` —
   `unresolved_blocker_not_ready`、`all_blockers_resolved_ready`、
-  `squad_routes_to_leader`、`skipped_no_dispatch`、`at_cap_not_admitted`。
+  `squad_routes_to_leader`、`skipped_no_dispatch`、`at_cap_no_dispatch`、
+  `dispatch_routes_to_target`、`dispatch_targets_leader`。
 - Paperclip：`ThirdPartyAnalysis/Orchestration/Paperclip.lean` —
   `assigned_not_pool_eligible`、`lease_held_not_eligible`、
   `stale_epoch_rejected`、`expire_requeues`、`expire_poison`、
-  `single_assignee_after_claim`。
+  `single_assignee_after_claim`、`approve_fund_eligible`、`claim_expires_exactly`。
 - T3 Code：`ThirdPartyAnalysis/Orchestration/T3Code.lean` —
-  `delegated_permission_subset`、`stop_parent_and_child`、
-  `t3_ack_after_commit`、`t3_effect_requires_commit`、
+  `delegated_permission_subset`、`stopSubtree`、`stop_parent_and_child`、
+  `t3_ack_after_commit`、`t3_effect_requires_commit`、`t3_effect_after_commit`、
   `run_completed_checkpoint_pending`、`handoff_within_cap`。
 - DeerFlow：`ThirdPartyAnalysis/Orchestration/DeerFlow.lean` —
   `Capacity.admit_wf`、`Capacity.release_fifo`、`total_cap_exhausted`、
   `same_call_different_dispatch_distinct`、`failed_dep_not_ready`、
-  `decision_no_self_dependency`、`submit_same_idempotent`、
-  `root_success_requires_all`、`cancel_fences_old_epoch`。
+  `decision_no_self_dependency`、`submit_rejects_invalid`、`submit_same_idempotent`、
+  `rootOutcome_nil`、`root_success_requires_all`、`cancel_fences_old_epoch`。
 - LoopForge：`ThirdPartyAnalysis/Orchestration/LoopForge.lean` —
   `acyclic_has_topoRank`、`selected_default_of_no_match`、`routing_never_dead_ends`、
   `classify_skip_of_allSuccess_skipped`、`classify_ready_has_selected`、
   `reset_preserves_strict_ancestor`、`spend_none_of_exhausted`、
-  `stale_failure_rejected`、`retry_keeps_succeeded_sibling`、
-  `expire_fences_old_owner`；统一实例见 `LoopForgeSystem.lean` 的
-  `loopForgeSystem`、`loopForgeWorkflowSystem`、`loopForge_runWith_definition`；
+  `stale_failure_rejected`、`retry_keeps_succeeded_sibling`、`retry_accepts_succeeded`、
+  `stale_flag_stale`、`expire_fences_old_owner`；统一实例见 `LoopForgeSystem.lean` 的
+  `loopForgeSystem`、`loopForgeWorkflowSystem`、`loopForge_runWith_definition`、
+  `awaitGate_reaches_waiting`、`bumpGeneration_increases`、`loopForge_run_terminates_or_stuck`；
   并行调度见 `LoopForgeScheduler.lean` 的 `loopAsync`、`runStep_status_other`、
   `runSchedule_status_untouched`、`runSchedule_wf`、`runStep_start_ready`、
   `readiness_ready_has_selected`。
@@ -743,7 +747,7 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 | handoff 上界 | `Harness.Orchestration.handoff_history_le_cap` |
 | ack 已提交 | `Harness.Orchestration.commit_acked` |
 | effect 需提交 | `Harness.Orchestration.apply_effect_requires_commit` |
-| 未 halt ⇒ ready | `Harness.Unified.board_not_halted_has_ready` |
+| `noReady = false` ⇒ ready | `Harness.Unified.board_noReady_has_ready` |
 | 可 claim 任务 | `Harness.Unified.board_progress` |
 | 单步 claim 进展 | `Harness.Unified.board_progress_step` |
 | 顺序调度完成 | `Harness.Unified.Board.schedule_completes` |

@@ -30,6 +30,13 @@ inductive TaskState where
   | blocked
   deriving Repr, DecidableEq
 
+/-- 终态：不会再被 claim/complete/expire 推进。 -/
+def TaskState.isTerminal : TaskState → Bool
+  | .completed => true
+  | .failed => true
+  | .blocked => true
+  | _ => false
+
 structure Task where
   state : TaskState := .pending
   epoch : Nat := 0
@@ -113,25 +120,37 @@ theorem complete_sets_state (t : Task) (a : AgentId) (epoch token : Nat) (ok : B
     rfl
   · simp at h
 
-/-- 租约到期：epoch/token 递增，未到 maxAttempts 则回到 ready，否则 blocked。 -/
+/-- 租约到期：只对已 claim 的任务生效；epoch/token 递增，
+    未到 maxAttempts 则回到 ready，否则 blocked。 -/
 def Task.expire (t : Task) : Task :=
-  let attempts := t.attempts + 1
-  { t with
-      attempts := attempts
-      epoch := t.epoch + 1
-      token := t.token + 1
-      state := if attempts < t.maxAttempts then .ready else .blocked
-      assignee := none }
+  if t.state = .claimed then
+    let attempts := t.attempts + 1
+    { t with
+        attempts := attempts
+        epoch := t.epoch + 1
+        token := t.token + 1
+        state := if attempts < t.maxAttempts then .ready else .blocked
+        assignee := none }
+  else t
 
-theorem expire_epoch_inc (t : Task) : (t.expire).epoch = t.epoch + 1 := rfl
+theorem expire_epoch_inc (t : Task) (hstate : t.state = .claimed) :
+    (t.expire).epoch = t.epoch + 1 := by
+  simp [Task.expire, hstate]
 
-theorem expire_poison (t : Task) (h : t.maxAttempts ≤ t.attempts + 1) :
+theorem expire_poison (t : Task) (hstate : t.state = .claimed)
+    (h : t.maxAttempts ≤ t.attempts + 1) :
     (t.expire).state = .blocked := by
-  simp [Task.expire, h]
+  simp [Task.expire, hstate, h]
 
-theorem expire_requeue (t : Task) (h : t.attempts + 1 < t.maxAttempts) :
+theorem expire_requeue (t : Task) (hstate : t.state = .claimed)
+    (h : t.attempts + 1 < t.maxAttempts) :
     (t.expire).state = .ready := by
-  simp [Task.expire, h]
+  simp [Task.expire, hstate, h]
+
+/-- 非 claimed 任务不会因 expire 改变状态。 -/
+theorem expire_not_claimed (t : Task) (hstate : t.state ≠ .claimed) :
+    t.expire = t := by
+  simp [Task.expire, hstate]
 
 theorem blocked_cannot_claim (t : Task) (a : AgentId) (h : t.state = .blocked) :
     ¬ t.canClaim a := by

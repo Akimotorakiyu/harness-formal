@@ -78,27 +78,6 @@ def Autopilot.target : Autopilot → AgentId
 theorem autopilot_squad_targets_leader (s : Squad) :
     Autopilot.target { assignee := .squad s } = s.leader := rfl
 
-inductive RunStatus where
-  | accepted
-  | skipped
-  deriving Repr, DecidableEq
-
-/-- trigger 被 admission 接受才产生可 dispatch 的 run。 -/
-def runAutopilot (a : Autopilot) (admitted : Bool) : RunStatus :=
-  if a.active ∧ admitted then .accepted else .skipped
-
-def dispatchRun : RunStatus → Option AgentId
-  | .accepted => some 0
-  | .skipped => none
-
-theorem skipped_no_dispatch (a : Autopilot) (h : a.active = false) :
-    dispatchRun (runAutopilot a true) = none := by
-  simp [runAutopilot, dispatchRun, h]
-
-theorem inactive_no_dispatch (a : Autopilot) :
-    dispatchRun (runAutopilot a false) = none := by
-  simp [runAutopilot, dispatchRun]
-
 structure Concurrency where
   running : Nat := 0
   max : Nat := 1
@@ -106,11 +85,67 @@ structure Concurrency where
 
 def Concurrency.admits (c : Concurrency) : Prop := c.running < c.max
 
+instance instDecidableAdmits (c : Concurrency) : Decidable c.admits := by
+  unfold Concurrency.admits
+  infer_instance
+
 theorem at_cap_not_admitted (c : Concurrency) (h : c.max ≤ c.running) :
     ¬ c.admits := by
   intro ha
   unfold Concurrency.admits at ha
   omega
+
+inductive RunStatus where
+  | accepted
+  | skipped
+  deriving Repr, DecidableEq
+
+/-- trigger 只有在 autopilot 活跃且并发未满时才产生可 dispatch 的 run。 -/
+def runAutopilot (a : Autopilot) (c : Concurrency) : RunStatus :=
+  if a.active = true ∧ c.admits then .accepted else .skipped
+
+/-- dispatch 路由到 autopilot 的 target（agent 或 squad leader）。 -/
+def dispatchRun (a : Autopilot) : RunStatus → Option AgentId
+  | .accepted => some a.target
+  | .skipped => none
+
+theorem skipped_no_dispatch (a : Autopilot) (c : Concurrency)
+    (h : a.active = false) : dispatchRun a (runAutopilot a c) = none := by
+  simp [runAutopilot, dispatchRun, h]
+
+theorem inactive_no_dispatch (a : Autopilot) (c : Concurrency)
+    (h : ¬ c.admits) : dispatchRun a (runAutopilot a c) = none := by
+  simp [runAutopilot, dispatchRun, h]
+
+theorem at_cap_no_dispatch (a : Autopilot) (c : Concurrency)
+    (h : c.max ≤ c.running) :
+    dispatchRun a (runAutopilot a c) = none :=
+  inactive_no_dispatch a c (at_cap_not_admitted c h)
+
+theorem dispatch_routes_to_target (a : Autopilot) :
+    dispatchRun a .accepted = some a.target := rfl
+
+theorem dispatch_targets_leader (a : Autopilot) (s : Squad)
+    (h : a.assignee = .squad s) :
+    dispatchRun a .accepted = some s.leader := by
+  rcases a with ⟨asg, act⟩
+  cases asg with
+  | agent y => simp at h
+  | squad sq =>
+      have hsq : sq = s := by simpa using h
+      subst hsq
+      rfl
+
+theorem dispatch_targets_agent (a : Autopilot) (x : AgentId)
+    (h : a.assignee = .agent x) :
+    dispatchRun a .accepted = some x := by
+  rcases a with ⟨asg, act⟩
+  cases asg with
+  | agent y =>
+      have hy : y = x := by simpa using h
+      subst hy
+      rfl
+  | squad s => simp at h
 
 /-- steering 进入当前 run；不新建 run。 -/
 structure Run where
@@ -126,7 +161,7 @@ theorem steer_keeps_run_id (r : Run) (msg : String) : (steer r msg).id = r.id :=
 theorem steer_appends_current_run (r : Run) (msg : String) :
     (steer r msg).messages = r.messages ++ [msg] := rfl
 
-theorem dispatch_targets_leader (s : Squad) :
+theorem assignee_squad_leader (s : Squad) :
     (match (Assignee.squad s) with
       | .agent a => a
       | .squad sq => sq.leader) = s.leader := rfl

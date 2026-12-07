@@ -271,7 +271,7 @@ shared workspace 与 artifact 仍在 `S` 内；具体实例证明 frame 律。�
 - Bisimulation 已补 trace 保持与传递性，但异步组合下的 bisimulation 保持未证；
 - `Eventually` 只有基本骨架；强/弱公平下的完整 liveness 未证；
 - 有异步交错模型，但没有真实线程、取消竞态、概率调度；
-- 有 `run_untouched` / `run_untouched_set` 调度级非干扰，并有 `Harness/Security.lean` 的 low/high scope 非干扰；仍没有动态标签和隐通道模型；
+- 有 `run_untouched` / `run_untouched_set` 调度级非干扰，并有 `Harness/Security.lean` 的 low/high scope 非干扰与动态标签（`DynamicScopedSystem`、`DynamicRun`）；仍没有信息流与隐通道模型；
 - 没有实现级 refinement（Rust/TS 到 Lean）。
 - `WorkflowSystem` 已建模 workflow-as-data 与外部恢复，但没有通用的 shared-workspace
   effect/frame 类型；`AsyncSystem` 仍假设组件状态独立。
