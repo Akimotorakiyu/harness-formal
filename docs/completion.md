@@ -20,6 +20,7 @@
 | 文件 | 内容 | 关键定理 |
 |---|---|---|
 | `Harness/Unified.lean` | `System`、tick、run | `run_zero`、`run_succ`、`run_halted` |
+| `Harness/WorkflowSystem.lean` | workflow-as-data、外部恢复、`runWith` | `runWith_waiting_some`、`runWith_halt`、`resume_only_waiting`、`runWith_definition` |
 | `Harness/Calculus.lean` | trace、refinement、bisimulation、invariant | `Trace.run_eq`、`run_trace`、`Bisim.trace_left`、`Bisim.trace_left_rel`、`Bisim.trace_right_rel`、`Bisim.trans`、`invariant_of_step_preserves` |
 | `Harness/Composition.lean` | lockstep product、halting 对齐的 syncProduct | `productStep_guard`、`product_halt`（任一侧 halt 即停）、`syncProductStep_post_halt_eq`、`syncProduct_tick_fst/snd`、`syncProduct_trace_fst/snd` |
 | `Harness/Security.lean` | 标签 scope 非干扰 | `low_noninterference`、`high_noninterference`、`dynamic_low_untouched`、`DynamicRun`、`DynamicRun.low_untouched`、`DynamicRun.low_label`、`DynamicRun.append` |
@@ -28,7 +29,7 @@
 | `Harness/Linearizability.lean` | 历史、顺序链、线性化 | `linearizable_nil`、`linearizable_singleton`、`chain_to_linearizable`、`Chain.append`、`linearizable_perm`、`linearizable_append` |
 | `Harness/Scheduler.lean` | 调度器/交错 API | `fair_liveness`、`round_robin_fair`、`round_robin_liveness`、`scheduler_bisim_runN` |
 | `Harness/Implementation.lean` | run/trace/action-log refinement | `TraceRefines`、`TraceRefinesFrom`、`traceRefinesFrom_refl`、`traceRefinesFrom_trans_eq`、`RelComp`、`traceRefinesFrom_trans`、`bisim_traceRefinesFrom`、`bisim_traceRefinesFrom_both`、`ActionRefines`、`actionLog_eq_of_trace_eq`、`traceRefines_trans`、`actionRefines_trans` |
-| `Harness/Async.lean` | 异步交错、非干扰、公平、取消、命令 trace | `stepCmd`、`AsyncTrace`、`runTrace_trace`、`run_untouched_set`、`AsyncBisimCmd`、`AsyncBisimCmd.step_forward`、`AsyncBisimCmd.toBisim`、`round_robin_infinite`、`roundRobin_infinitelyOften`、`roundRobin_strongFair`、`run_untouched`、`fair_schedule_reaches`、`cancelled_step_none` |
+| `Harness/Async.lean` | 异步交错、非干扰、公平、取消、命令 trace；共享状态 `SharedAsyncSystem` | `stepCmd`、`AsyncTrace`、`runTrace_trace`、`run_untouched_set`、`AsyncBisimCmd`、`AsyncBisimCmd.step_forward`、`AsyncBisimCmd.toBisim`、`round_robin_infinite`、`roundRobin_infinitelyOften`、`roundRobin_strongFair`、`run_untouched`、`fair_schedule_reaches`、`cancelled_step_none`、`SharedAsyncSystem.stepWith_local_other`、`runWith_local_untouched`、`stepWith_guard` |
 | `Harness/Persistence.lean` | event log、action log、replay、快照、compact | `Trace.actionLog_eq`、`actionLog_append`、`replay_snapshot`、`replay_compact` |
 | `Harness/WaitGraph.lean` | wait-for graph 无环 | `ranked_no_cycle`、`no_two_way_edge` |
 | `Harness/Dag.lean` | DAG 拓扑 ranking 与显式拓扑列表 | `acyclic_has_topoRank`、`topoOrder`、`topoOrder_perm`、`topoOrder_length`、`topoOrder_nodup`、`mem_topoOrder`、`topo_topoOrder`、`acyclic_has_topoOrder` |

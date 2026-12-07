@@ -4,6 +4,7 @@ import Harness.Unified
 import Harness.Linear
 import Harness.Plugin
 import Harness.Workflow
+import Harness.WorkflowSystem
 import Harness.Calculus
 import Harness.Composition
 import Harness.Async

@@ -6,7 +6,8 @@
 
 > **在一个偏序工作集上，带线性凭证与事件提交的守卫式状态转移。**
 
-四个系统（Orca / Multica / Paperclip / T3 Code）不是四个竞争答案，而是同一个转移函数在不同位置放置守卫、凭证与提交语义的特殊解。
+六个系统（Orca / Multica / Paperclip / T3 Code / DeerFlow / LoopForge）不是六个竞争答案，
+而是同一个转移函数在不同位置放置守卫、凭证与提交语义的特殊解。
 
 ---
 
@@ -54,7 +55,7 @@ $$
 
 ---
 
-## 2. 四个系统 = 五元组的不同取值
+## 2. 六个系统 = 五元组的不同取值
 
 把编排写成：
 
@@ -74,11 +75,17 @@ $$
 | **Multica** | Issue | `blocked_by` | blockers、并发上限、squad 路由 | assignee + run | execution log |
 | **Paperclip** | Issue / Task | blockers、org chart | 预算、审批、pool eligibility | `claimEpoch + claimToken` | issue events |
 | **T3 Code** | Thread + Run | delegation tree | permission mode、provider | parent thread / run | event-sourced journal |
+| **DeerFlow** | Coordinator Task / Worker Run | `depends_on` / child task DAG | capacity / quota / deps | execution epoch + current decision | coordination ledger |
+| **LoopForge** | LOOP node / run | LOOP DAG | join rule / human gate / runner lease | generation + current attempt | run events / route.decided |
 
 - Orca 的 `κ` 是 dispatch：`worker_done` 必须来自当前 dispatch。
 - Multica 的 `κ` 是 assignee + run：issue 被谁接、在哪个 run 里执行。
 - Paperclip 的 `κ` 是 epoch + token：lease 是真正可过期的线性凭证。
 - T3 的 `κ` 是父 thread / provider turn：subagent 的权限与取消都挂在父 thread 上。
+- DeerFlow 的 `κ` 分两层：lead 侧是 capacity slot + delegation identity，
+  Gateway 侧是 execution epoch + current decision。
+- LoopForge 的 `κ` 是 run generation + 节点 attempt：旧 generation 的结果不能提交，
+  失败还必须匹配当前 attempt。
 
 ---
 
@@ -99,6 +106,8 @@ S → Option (S × A × K)
 - Multica：`assignee / runId`
 - Paperclip：`claimEpoch + claimToken`
 - T3：`parent thread + run`
+- DeerFlow：`capacity slot + delegation identity` / `execution epoch + decision`
+- LoopForge：`run generation + attempt`
 
 「完成必须可归属」就是：**没有当前 `K`，`complete` 返回 `none`**。
 `stale_*`、`worker_done_once`、`single_assignee_after_claim` 都是这条线性律的实例。
@@ -112,12 +121,15 @@ S → Option (S × A × K)
 - `ask` / `gate`：把当前续延挂起，等待一个决议。
 - `cancel`：丢弃续延，并按规则回收资源。
 
-四个系统的差别是「续延用什么命名、在哪里恢复」：
+六个系统的差别是「续延用什么命名、在哪里恢复」：
 
 - Orca：续延绑在 Run inbox 上，用 message 恢复。
 - Multica：续延绑在 issue 上，用 assignee/run 恢复。
 - Paperclip：续延绑在 lease 上，用 epoch+token 恢复，过期就丢弃。
 - T3：续延绑在 thread 树上，父 stop 直接丢弃整棵子树。
+- DeerFlow：续延绑在 execution epoch 与当前 decision 上，取消推进 epoch 使旧续延失效。
+- LoopForge：续延绑在 LOOP 节点的 generation/attempt 上；人工门禁挂起，
+  打回上游会重建后缀，从指定节点重跑会恢复被取消的并行分支。
 
 这解释了 Paperclip 的 `claimEpoch`：它是续延的版本号，防止旧续延恢复新状态。
 
@@ -142,7 +154,7 @@ $$
 s_{n+1} = \delta(s_n,\ \pi(\mathrm{get}(\mathrm{adopt}(s_n))))
 $$
 
-五个编排系统是**层间**的：
+六个编排系统是**层间**的：
 
 ```text
 Orchestrator = schedule ∘ admit ∘ own ∘ commit
@@ -170,9 +182,11 @@ Orchestrator = schedule ∘ admit ∘ own ∘ commit
 - **Multica**：issue/团队为中心——适合人类和 agent 共板、按 blocker 排队。
 - **Paperclip**：公司治理为中心——适合长期自治、预算/审批/org chart。
 - **T3 Code**：provider/控制平面为中心——适合多 CLI、跨机器、随时切换模型。
+- **DeerFlow**：lead + durable coordination 为中心——适合把容量、配额和持久 task 树分开。
+- **LoopForge**：LOOP 图与人工交付门禁为中心——适合固定阶段、条件路由、人工签收和可重跑交付。
 
-它们不是四个竞争答案，而是同一个 `(W, ≤, G, κ, E)` 在「工作单元粒度、凭证形态、
-提交语义」上的四个特殊解。基准分数只说明某个解在某个负载下更好，不改变这个结构关系。
+它们不是六个竞争答案，而是同一个 `(W, ≤, G, κ, E)` 在「工作单元粒度、凭证形态、
+提交语义」上的六个特殊解。基准分数只说明某个解在某个负载下更好，不改变这个结构关系。
 
 把编排与单 agent 再统一成同一个递归 `System` 的视角见
 [unified-view.md](unified-view.md)。
@@ -202,13 +216,22 @@ Orchestrator = schedule ∘ admit ∘ own ∘ commit
   `single_assignee_after_claim`
 - T3 Code：`delegated_permission_subset`、`stop_parent_and_child`、
   `t3_ack_after_commit`、`run_completed_checkpoint_pending`
+- DeerFlow：`Capacity.admit_wf`、`total_cap_exhausted`、`submit_same_idempotent`、
+  `root_success_requires_all`、`cancel_fences_old_epoch`
+- LoopForge：`acyclic_has_topoRank`、`routing_never_dead_ends`、
+  `classify_skip_of_allSuccess_skipped`、`reset_preserves_strict_ancestor`、
+  `stale_failure_rejected`、`expire_fences_old_owner`；
+  统一实例 `loopForgeSystem`、`loopForgeWorkflowSystem`、`loopForge_runWith_definition`；
+  并行调度 `LoopForgeScheduler.lean` 的 `loopAsync`、`runSchedule_status_untouched`、
+  `runSchedule_wf`、`runStep_start_ready`、`readiness_ready_has_selected`
 
 ---
 
 ## 7. 边界
 
 - 这是**结构视角**，不证明任何一个系统在所有负载下更优；基准是经验结论。
-- `Dag` 只证明「ready 的依赖都已完成」，没有证明拓扑序存在性或实现环检测。
+- `Dag` 证明「ready 的依赖都已完成」与有限无环 DAG 的拓扑 ranking 存在；
+  没有实现各系统 `validateDAG` / Kahn 拓扑排序的具体算法。
 - 没有形式化真实数据库事务、HTTP 幂等、cron 时区、远程网络、进程信号。
 - leader election、org chart 的传递闭包、三层预算结算、CAS label 冲突、
   plugin lifecycle 未建模。

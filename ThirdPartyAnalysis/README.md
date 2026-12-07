@@ -23,12 +23,15 @@ lake build
 
 ## 编排
 
-`Orchestration/` 放五个 agent 编排系统的设计证明：
+`Orchestration/` 放六个 agent 编排系统的设计证明：
 
 - `Orca.lean` — Run / Task / Dispatch / gate / mailbox
 - `Multica.lean` — issue / blocker / squad leader / autopilot / concurrency
 - `Paperclip.lean` — push vs pull、fenced TTL lease、poison pill、预算/审批
 - `T3Code.lean` — delegate_task、权限继承、停止级联、event source、handoff 预算
 - `DeerFlow.lean` — lead/subagent 容量、delegation ledger、durable batch 依赖、取消围栏
+- `LoopForge.lean` — LOOP DAG、条件路由/汇合、rejectTo 返工、attempt 围栏、runner 租约
+- `LoopForgeSystem.lean` — LoopForge run 的统一 `System` 实例与 human-gate 恢复
+- `LoopForgeScheduler.lean` — 并行分支的异步调度与未选中分支非干扰
 
 总说明见 [Orchestration/README.md](Orchestration/README.md)。

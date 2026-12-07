@@ -1,4 +1,4 @@
-# 统一视角下的评价：五个单 agent 与五个编排
+# 统一视角下的评价：五个单 agent 与六个编排
 
 ## 0. 评价范围
 
@@ -54,7 +54,7 @@ System (S C Cmd Cap)
 
 ---
 
-## 2. 五个编排：`Cap` 显式，`Cmd` 变成控制命令
+## 2. 六个编排：`Cap` 显式，`Cmd` 变成控制命令
 
 | 系统 | `Cap` 形态 | 控制面 | 完成权威 | 取消/回收 | 评价 |
 |---|---|---|---|---|---|
@@ -63,6 +63,7 @@ System (S C Cmd Cap)
 | **Paperclip** | `epoch + token` | org chart + heartbeat | lease token + assignee | lease 到期 requeue / poison | 所有权/fencing 最强，组织开销也最大 |
 | **T3 Code** | `parent thread + run` | thread tree | provider turn | parent stop cascade | 最贴合 coding agent，权限继承清晰 |
 | **DeerFlow** | `capacity slot + delegation identity` / `execution epoch + decision` | lead 工具调用 + Gateway task tree | 当前 decision 的全部子任务成功 | 取消推进 epoch | 唯一显式两层：Run 内 spawn + 持久 task 树 |
+| **LoopForge** | `run generation + attempt` | LOOP DAG + human gate | 当前 generation 与 attempt | 取消分支 / 重跑恢复 | 交付流程最完整：路由、汇合、人工签收、可重跑 |
 
 关键差异：
 
@@ -73,6 +74,10 @@ System (S C Cmd Cap)
 - **DeerFlow** 的 `Cap` 有**两层**：
   - lead 的 `task`：容量槽 + delegation 身份；
   - Gateway 的 coordination task：execution epoch + current decision。
+- **LoopForge** 的 `Cap` 是“run generation + 节点 attempt”。generation 被新 worker
+  接管时递增；失败结果还必须匹配当前 attempt，旧执行不能覆盖重跑。该视角已在
+  `ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean` 中装配成 `loopForgeSystem`，
+  并用 `loopForgeWorkflowSystem` 接入 frozen workflow 与 human gate。
 
 所以 DeerFlow 是唯一明确出现**两层 `System` 组合**的：
 
@@ -90,14 +95,14 @@ Control layer B: coordination System
 
 ## 3. 控制面与 delegation 的同一张表
 
-| 维度 | 单 agent | Orca | Multica | Paperclip | T3 Code | DeerFlow |
-|---|---|---|---|---|---|---|
-| 控制面位置 | 模型循环内 | Run/Dispatch | issue board | 公司组织 | thread tree | lead + Gateway 两层 |
-| 准入 | guard 很轻 | gate | `blocked_by` / autopilot | lease / approval | permission | capacity / quota / deps |
-| 能力衰减 | 弱 | dispatch 派生 | assignee/squad | epoch/token | permission subset | Cap 槽位 + epoch |
-| 上下文 | transcript/session/log | Run mailbox | execution log | issue events | event journal | child scoped context + coordination ledger |
-| 终止 | 工具/预算 | active dispatch | assignee run | lease 结算 | provider turn | 全子任务成功 / epoch |
-| 主要代价 | 模型自治 | dispatch 时序 | 板级状态 | 组织与租约 | 线程/权限 | 两层账本一致性 |
+| 维度 | 单 agent | Orca | Multica | Paperclip | T3 Code | DeerFlow | LoopForge |
+|---|---|---|---|---|---|---|---|
+| 控制面位置 | 模型循环内 | Run/Dispatch | issue board | 公司组织 | thread tree | lead + Gateway 两层 | LOOP 引擎 + 人工门禁 |
+| 准入 | guard 很轻 | gate | `blocked_by` / autopilot | lease / approval | permission | capacity / quota / deps | join rule / gate / runner lease |
+| 能力衰减 | 弱 | dispatch 派生 | assignee/squad | epoch/token | permission subset | Cap 槽位 + epoch | generation + attempt |
+| 上下文 | transcript/session/log | Run mailbox | execution log | issue events | event journal | child scoped context + coordination ledger | run events / node artifacts |
+| 终止 | 工具/预算 | active dispatch | assignee run | lease 结算 | provider turn | 全子任务成功 / epoch | 汇合完成 / 人工决定 |
+| 主要代价 | 模型自治 | dispatch 时序 | 板级状态 | 组织与租约 | 线程/权限 | 两层账本一致性 | 图与门禁配置成本 |
 
 ---
 
@@ -109,8 +114,8 @@ Control layer B: coordination System
 
 2. **编排的优劣，主要看 `Cap` 是否与完成权威一致。**
    Orca 用 dispatch，Multica 用 assignee/run，Paperclip 用 epoch+token，T3 用 thread/run，
-   DeerFlow 用 decision+epoch。只要完成时校验的 `Cap` 与开始时铸造的 `Cap` 一致，
-   系统就是可归属的。
+   DeerFlow 用 decision+epoch，LoopForge 用 generation+attempt。只要完成时校验的 `Cap`
+   与开始时铸造的 `Cap` 一致，系统就是可归属的。
 
 3. **DeerFlow 的特殊性不是更强，而是分层更明确。**
    它把“同一 Run 内 spawn 子 agent”和“跨 Run 的持久 task 编排”分开。
@@ -136,6 +141,8 @@ Control layer B: coordination System
 - 想以 coding thread / provider turn 为中心：**T3 Code**。
 - 想显式区分“Run 内 spawn”和“持久 task tree”，并把容量/配额放进准入：
   **DeerFlow**。
+- 想把固定交付阶段、条件路由、人工签收和从任意节点重跑放进同一个 LOOP：
+  **LoopForge**。
 
 一句话：
 

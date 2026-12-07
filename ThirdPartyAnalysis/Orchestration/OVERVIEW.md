@@ -1,6 +1,6 @@
-# Agent 编排：五个系统的形式化
+# Agent 编排：六个系统的形式化
 
-本文件说明 `Harness/Orchestration.lean` 的通用编排组件，以及五个系统如何接入。
+本文件说明 `Harness/Orchestration.lean` 的通用编排组件，以及六个系统如何接入。
 它们都回答同一个问题：**谁在什么时候可以开始、继续、完成或取消一项工作。**
 
 统一视角见 [SYNTHESIS.md](SYNTHESIS.md)：
@@ -144,31 +144,99 @@ DeerFlow 2.0 的编排分两层：
 - `cancel_fences_old_epoch`：取消后旧 epoch 的完成被拒绝。
 - `completed_has_no_error` / `noncompleted_has_no_result`：状态契约的终态字段约束。
 
-## 7. 五者对照
+## 7. LoopForge
 
-| | Orca | Multica | Paperclip | T3 Code | DeerFlow |
-|---|---|---|---|---|---|
-| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run | Coordinator Task / Worker Run |
-| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate | coordinator decision / worker assignment |
-| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree | `depends_on` / child task DAG |
-| 并发控制 | dispatch 权限 | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider | capacity queue + execution epoch |
-| 完成权威 | active dispatch | assignee run | lease token + assignee | provider turn | all current-decision children succeed |
-| 决策 | gate | autopilot admission | approval gate | permission mode | Coordinator 1–8 task plan |
-| 取消 | dispatch/stop | run cancellation | pause holds | parent stop cascade | subtree fence + epoch advance |
-| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator | coordination task/execution ledger |
+**文件**：`ThirdPartyAnalysis/Orchestration/LoopForge.lean`
+**对象**：[Tencent/LoopForge](https://github.com/Tencent/LoopForge)
+
+LoopForge 用 **LOOP** 描述一次交付：Agent、Script、Human gate、Sub-LOOP 节点组成 DAG，
+保存时拒绝环；运行中按依赖启动，人工门禁可以批准、打回或从任意节点重跑。
+条件路由让一个节点选择下游分支，汇合规则决定分支汇合后是否继续。
+
+形式化：
+
+- `Reaches.trans`、`ranked_acyclic`、`acyclic_has_topoRank`：DAG 保存校验的语义；
+  无环图存在拓扑 ranking，环不可能有 ranking。
+- `ancestor_not_descendant`：严格祖先不会同时是后代。
+- `conditional_chosen` / `selected_of_match` / `default_not_chosen_of_match` /
+  `selected_default_of_no_match` / `routing_never_dead_ends`：条件边命中即选中；
+  默认边只在没有条件命中时选中；有命中或默认边时路由不会无路可走。
+- `classify_ready_of_noneFailed_selected`：`none_failed_min_one_success` 至少一条选中边即 ready。
+- `classify_skip_of_allSuccess_skipped`：`all_success` 只要一条上游 skipped 就跳过。
+- `classify_ready_has_selected`：非空且已解决的 ready 汇合点至少有一条选中边。
+- `reset_preserves_strict_ancestor`：`rejectTo` 重置目标及其下游，不重置严格祖先。
+- `spend_none_of_exhausted` / `spend_bounded`：`MaxReworks` 耗尽后拒绝继续返工。
+- `stale_generation_rejected` / `stale_failure_rejected` / `success_ignores_attempt`：
+  generation 不匹配的结果不能提交；失败必须匹配当前 attempt；成功可以晚于 attempt 递增落地。
+- `old_attempt_artifact_stale`：旧 attempt 的产物标记 stale，不进入下游输入。
+- `retry_keeps_succeeded_sibling` / `retry_revives_cancelled_sibling`：
+  从指定节点重跑恢复被取消的并行分支，同时保留无关的已成功兄弟。
+- `claim_requires_queued` / `claimed_not_reclaimable` / `expire_fences_old_owner`：
+  runner 任务租约的单一 claim、owner 校验与过期 fencing。
+
+**统一 `System` 实例**：`ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean`
+
+- `LoopRunState`：冻结的 workflow、节点 status/attempt、generation、route、rework、
+  shared workspace 与事件日志；
+- `LoopRunCmd`：start / complete / skip / approve / reject / retry / cancel / nop；
+- `loopForgeSystem : System LoopRunState LoopRunState LoopRunCmd Unit`：
+  `guard` 统一表达依赖/汇合就绪、generation/attempt 匹配、返工预算与 gate 状态；
+  `step` 成功蕴含 `guard`（`step_guard`）；`commit` 追加事件；`halt` 扫描终态。
+- `loopForgeWorkflowSystem : WorkflowSystem Workflow LoopRunState ...`：
+  `Harness/WorkflowSystem.lean` 提供的 workflow-as-data + 外部恢复扩展；
+  `definition` 是冻结的 `Workflow`，`waiting` 是存在 `waiting_approval` 节点，
+  `resume` 只接受 gate 的 approve/reject。
+- 从统一层落回 LoopForge：`loopForge_step_implies_guard`、
+  `complete_stale_generation_rejected`、`complete_stale_attempt_rejected`、
+  `reject_preserves_workspace`、`retry_preserves_workspace`、
+  `loopForge_runWith_definition`（整条外部命令序列保持 workflow 快照不变）。
+
+**并行分支调度**：`ThirdPartyAnalysis/Orchestration/LoopForgeScheduler.lean`
+
+- `Harness/Async.lean` 新增 `SharedAsyncSystem`：共享全局状态 `G` + 每组件本地状态 `L`，
+  `stepWith` 只替换被选中组件的本地状态；`runWith_local_untouched` 证明未被调度的组件
+  本地状态不变。
+- LoopForge 把每个节点包成 `branchSystem n`，`loopAsync` 用 `SharedAsyncSystem` 组合；
+  `runStep` 是 `stepWith` 在共享 run 状态上的投影。
+- `runStep_guard` / `runStep_start_ready`：每一步成功都满足 guard；启动节点必须 ready；
+- `runStep_status_other` / `runSchedule_status_untouched`：local 命令只改变目标节点，
+  没被调度到的分支 status 完全不变；
+- `runSchedule_wf`：整条 schedule 保持 workflow 快照；
+- `readiness_ready_has_selected`：ready 汇合点至少有一条选中上游边。
+
+**边界**：没有形式化 MySQL `SELECT ... FOR UPDATE` 的具体隔离级别、Docker sandbox、
+真实 CLI 进程信号、artifact blob 存储、UI/CLI 的 SSE 事件；路由只建模 route label，
+JSON Pointer artifact 条件只保留「命中/未命中」的抽象。统一实例覆盖 run-level 节点
+生命周期、gate 恢复与 workspace frame；并行分支已用 `SharedAsyncSystem` 装配调度与非干扰，
+但没有证明任意公平调度下的活性，也没有把 Sub-LOOP 递归展开进实例；Sub-LOOP 递归复用
+`Harness/Progress.lean` 的 `spawnRun` / `spawnRunWF`。
+
+## 8. 六者对照
+
+| | Orca | Multica | Paperclip | T3 Code | DeerFlow | LoopForge |
+|---|---|---|---|---|---|---|
+| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run | Coordinator Task / Worker Run | LOOP node / run |
+| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate | coordinator decision / worker assignment | conditional edge / default edge |
+| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree | `depends_on` / child task DAG | LOOP DAG |
+| 并发控制 | dispatch 权限 | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider | capacity queue + execution epoch | 分支并行 + runner lease |
+| 完成权威 | active dispatch | assignee run | lease token + assignee | provider turn | all current-decision children succeed | current generation + attempt |
+| 决策 | gate | autopilot admission | approval gate | permission mode | Coordinator 1–8 task plan | human gate / join rule |
+| 取消 | dispatch/stop | run cancellation | pause holds | parent stop cascade | subtree fence + epoch advance | cancel branch + retry revive |
+| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator | coordination task/execution ledger | run events / route.decided |
 
 共同结论：
 
 - **开始不是无条件的**：依赖、gate、预算、并发、租约至少一层会阻止。
 - **完成必须可归属**：Orca 用 dispatch，Multica 用 assignee/run，Paperclip 用 epoch+token，
-  T3 用 parent/provider turn，DeerFlow 用 execution epoch + 当前 decision。
+  T3 用 parent/provider turn，DeerFlow 用 execution epoch + 当前 decision，
+  LoopForge 用 generation + 当前 attempt。
 - **取消/失败必须可回收**：Orca 的 dispatch 失败回 ready，Multica 的 blocker 解除后重新入队，
   Paperclip 的 lease 到期 requeue 或 poison-pill，T3 的 stop 级联，DeerFlow 取消推进 epoch
-  并 fence 旧执行。
+  并 fence 旧执行，LoopForge 重跑时恢复被取消的并行分支。
 
-## 8. 证明边界
+## 9. 证明边界
 
 - 没有形式化真实数据库事务、HTTP 幂等键、cron 时区、远程网络、进程信号。
 - 没有构造任务 DAG 的显式拓扑列表；`Dag.acyclic_has_topoRank` 只给出拓扑 ranking。
 - 没有形式化 leader election、org chart 的权限继承传递闭包、预算结算公式。
-- 没有把五个系统的 UI/CLI 协议映射到模型；模型只覆盖编排决策的核心状态机。
+- 没有把六个系统的 UI/CLI 协议映射到模型；模型只覆盖编排决策的核心状态机。

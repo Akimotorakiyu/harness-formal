@@ -9,11 +9,11 @@
 - DeepSeek Harness：everything is a plugin，事件日志是唯一事实来源。
 - Codex：模型提出动作，harness 用 execpolicy + sandbox + approval 裁决。
 - ZCode：per-invocation 的 Bash 权限、异步 permission broker、plan mode。
-- Orca / Multica / Paperclip / T3 Code / DeerFlow：agent 编排系统——Run/Task/Dispatch、issue/squad、
-  org chart/lease、thread/subagent。
+- Orca / Multica / Paperclip / T3 Code / DeerFlow / LoopForge：agent 编排系统——Run/Task/Dispatch、
+  issue/squad、org chart/lease、thread/subagent、LOOP DAG。
 
-它们不是十个互不相干的实现。前五个是**单 agent 执行框架**，后五个是**多 agent/任务编排系统**；
-把它们放在一起，可以看到同一个反馈回路与同一组调度判定在十个系统里的参数选择。
+它们不是十一个互不相干的实现。前五个是**单 agent 执行框架**，后六个是**多 agent/任务编排系统**；
+把它们放在一起，可以看到同一个反馈回路与同一组调度判定在十一个系统里的参数选择。
 本文给出共同框架，以及每个组件在 Lean 中证明的定律；编排层的细节另见
 [OVERVIEW.md](../ThirdPartyAnalysis/Orchestration/OVERVIEW.md)，统一视角下的横向评价见
 [unified-evaluation.md](unified-evaluation.md)。
@@ -437,6 +437,48 @@ def System.run  (m) : Nat → S → S
   `Harness/Linear.lean` 的 `LinearCap` 把「不复制、不二次消费」形式化，
   `claim_blocks_other` 证明 claim 后其他 agent 不能再 claim。
 
+### 4.2 Workflow-as-data 与外部恢复
+
+`System` 假设转移关系固定、运行由 fuel 驱动。LoopForge 这类系统还需要：
+
+- 运行状态携带一个冻结的 workflow 定义 `D`；
+- human gate / 外部事件可以在 `waiting` 状态恢复运行；
+- shared workspace、artifact、事件日志作为状态的一部分。
+
+`Harness/WorkflowSystem.lean` 为此增加 `WorkflowSystem (D S C Cmd Cap)`：
+
+```lean
+structure WorkflowSystem (D S C Cmd Cap) where
+  definition : S → D
+  system     : D → System S C Cmd Cap
+  waiting    : S → Prop
+  resume     : S → Cmd → Option (S × Cap)
+  step_definition   : ...
+  commit_definition : ...
+  resume_definition : ...
+  resume_guard      : ...
+```
+
+`toSystem` 投影回统一 `System`（上下文为 `D × C`）；`runWith` 接受外部命令序列，
+在 `waiting` 时走 `resume`，否则走显式 `step`/`commit`/`halt`。已证：
+
+- `runWith_waiting_some` / `runWith_waiting_none` / `runWith_halt` / `runWith_stuck`；
+- `resume_only_waiting`：外部恢复只在 `waiting` 时发生；
+- `runWith_definition`：整条外部命令序列保持冻结的 workflow 定义。
+
+LoopForge 的 run-level 实例在
+`ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean`：`loopForgeSystem` 是
+`System LoopRunState LoopRunState LoopRunCmd Unit`，`loopForgeWorkflowSystem` 再用
+`WorkflowSystem` 接入 frozen workflow 与 human gate。`loopForge_runWith_definition`
+把「重跑/打回不改变 workflow 快照」落成统一定理。
+
+并行分支用 `Harness/Async.lean` 的 `SharedAsyncSystem`：共享全局状态 `G`，
+每个组件有本地状态 `L`。`stepWith` 推进一个组件并写回 `G` 与该组件的本地状态；
+`stepWith_local_other` / `runWith_local_untouched` 证明其他组件本地状态不变。
+`ThirdPartyAnalysis/Orchestration/LoopForgeScheduler.lean` 把每个节点包成
+`branchSystem n`，用 `runSchedule` 调度；`runSchedule_status_untouched` 证明没被
+调度到的分支 status 不变，`runSchedule_wf` 保持 workflow 快照。
+
 统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）与边界见
 [unified-view.md](unified-view.md)。
 
@@ -476,16 +518,16 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 ### 5.2 编排系统
 
-| | Orca | Multica | Paperclip | T3 Code | DeerFlow |
-|---|---|---|---|---|---|
-| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run | Coordinator Task / Worker Run |
-| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate | coordinator decision / worker assignment |
-| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree | `depends_on` / child task DAG |
-| 并发/所有权 | dispatch | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider | capacity queue + execution epoch |
-| 完成权威 | active dispatch | assignee run | epoch + token | provider turn | all current-decision children succeed |
-| 决策 | gate | autopilot admission | approval gate | permission mode | Coordinator 1–8 task plan |
-| 取消 | dispatch / stop | run cancellation | pause holds | parent stop cascade | subtree fence + epoch advance |
-| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator | coordination task/execution ledger |
+| | Orca | Multica | Paperclip | T3 Code | DeerFlow | LoopForge |
+|---|---|---|---|---|---|---|
+| 工作单元 | Task + Dispatch | Issue | Issue / Task | Thread + Run | Coordinator Task / Worker Run | LOOP node / run |
+| 路由 | coordinator / Run | assignee / squad leader | org chart + push/pull | parent thread / delegate | coordinator decision / worker assignment | conditional edge / default edge |
+| 依赖 | Task DAG | `blocked_by` | blockers / `--needs` | delegation tree | `depends_on` / child task DAG | LOOP DAG |
+| 并发/所有权 | dispatch | runtime + max concurrent tasks | fenced TTL lease + pool | thread/provider | capacity queue + execution epoch | parallel branches + runner lease |
+| 完成权威 | active dispatch | assignee run | epoch + token | provider turn | all current-decision children succeed | generation + current attempt |
+| 决策 | gate | autopilot admission | approval gate | permission mode | Coordinator 1–8 task plan | human gate / join rule |
+| 取消 | dispatch / stop | run cancellation | pause holds | parent stop cascade | subtree fence + epoch advance | cancel branch + retry revive |
+| 事件 | Run mailbox | execution log | issue events | event-sourced orchestrator | coordination task/execution ledger | run events / route.decided |
 
 证明文件与关键定理：
 
@@ -508,6 +550,16 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
   `same_call_different_dispatch_distinct`、`failed_dep_not_ready`、
   `decision_no_self_dependency`、`submit_same_idempotent`、
   `root_success_requires_all`、`cancel_fences_old_epoch`。
+- LoopForge：`ThirdPartyAnalysis/Orchestration/LoopForge.lean` —
+  `acyclic_has_topoRank`、`selected_default_of_no_match`、`routing_never_dead_ends`、
+  `classify_skip_of_allSuccess_skipped`、`classify_ready_has_selected`、
+  `reset_preserves_strict_ancestor`、`spend_none_of_exhausted`、
+  `stale_failure_rejected`、`retry_keeps_succeeded_sibling`、
+  `expire_fences_old_owner`；统一实例见 `LoopForgeSystem.lean` 的
+  `loopForgeSystem`、`loopForgeWorkflowSystem`、`loopForge_runWith_definition`；
+  并行调度见 `LoopForgeScheduler.lean` 的 `loopAsync`、`runStep_status_other`、
+  `runSchedule_status_untouched`、`runSchedule_wf`、`runStep_start_ready`、
+  `readiness_ready_has_selected`。
 
 ---
 
@@ -583,13 +635,13 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 
 编排层额外边界：
 
-- **不证明拓扑序存在性**：`Dag` 只证明「ready 的依赖都已完成」，没有证明任意有限 DAG
-  都有拓扑序，也没有实现环检测算法。
+- **不实现具体环检测算法**：`Dag` 证明「ready 的依赖都已完成」；`Dag.acyclic_has_topoRank`
+  证明有限无环图存在拓扑 ranking，但各系统的 `validateDAG` / Kahn 排序实现细节不在模型内。
 - **不形式化真实事务/网络/时钟**：PostgreSQL `SKIP LOCKED`、HTTP 幂等键、cron 时区、
   远程 host、进程信号都只是模型外的实现。
 - **不覆盖完整治理**：leader election、org chart 的传递闭包、三层预算结算、
   CAS label 冲突、plugin lifecycle 在编排层未接入（独立模型见 `Harness/Plugin.lean`）。
-- **不覆盖 UI/CLI 协议**：四个系统的 Web/CLI 事件只保留编排决策所需的状态机。
+- **不覆盖 UI/CLI 协议**：六个系统的 Web/CLI 事件只保留编排决策所需的状态机。
 - **进展性/终止有前提**：单步 deadlock freedom 是 `board_progress_step`；顺序公平终止
   需要 `Nodup`、初始任务可 claim、封闭 board。`fairSystem` 是显式 state-dependent
   公平策略，`fair_run_terminates` 只证这一个策略；任意 `System.policy`、无界动态 `spawn`、

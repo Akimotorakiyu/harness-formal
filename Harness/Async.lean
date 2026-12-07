@@ -521,4 +521,113 @@ theorem strong_fair_eventually_steps (a : AsyncSystem S C Cmd Cap)
   | some p =>
       simp [AsyncSystem.step, hm, htick]
 
+/-! ## 共享状态的异步调度
+
+`AsyncSystem` 假设每个组件有一份独立状态 `S`。编排的并行分支通常共享
+workspace、artifact 和 run 状态，因此需要把状态拆成：
+
+- `G`：共享全局状态（workflow、workspace、事件日志等）；
+- `L`：每个组件的本地状态；
+- `Cmd`：外部调度器给出的命令。
+
+组件系统作用在 `G × L` 上；调度器只替换被选中组件的本地状态，全局状态可以
+被该组件修改。这样既能表达共享 workspace，又能证明未被选中的分支本地状态不变。
+-/
+
+structure SharedAsyncSystem (G L C Cmd Cap : Type) where
+  comp : Nat → Option (System (G × L) C Cmd Cap)
+
+structure SharedState (G L : Type) where
+  shared : G
+  localState : Nat → L
+
+/-- 用外部命令推进组件 `i`：读取共享状态与本地状态，提交后写回全局状态和 `i` 的本地状态。 -/
+def SharedAsyncSystem.stepWith (a : SharedAsyncSystem G L C Cmd Cap)
+    (s : SharedState G L) (i : Nat) (c : Cmd) : Option (SharedState G L) :=
+  match a.comp i with
+  | none => none
+  | some m =>
+      match m.current (s.shared, s.localState i) with
+      | none => none
+      | some κ =>
+          match m.step (s.shared, s.localState i) κ c with
+          | none => none
+          | some ((g', l'), _) =>
+              let p := m.commit (g', l') c
+              some { shared := p.1, localState := fun j => if j = i then p.2 else s.localState j }
+
+/-- 推进 `i` 不改变其他组件的本地状态；全局状态可能被共享修改。 -/
+theorem SharedAsyncSystem.stepWith_local_other (a : SharedAsyncSystem G L C Cmd Cap)
+    (s s' : SharedState G L) (i j : Nat) (c : Cmd)
+    (hij : j ≠ i) (h : a.stepWith s i c = some s') :
+    s'.localState j = s.localState j := by
+  unfold SharedAsyncSystem.stepWith at h
+  cases hc : a.comp i with
+  | none => simp [hc] at h
+  | some m =>
+      cases hcur : m.current (s.shared, s.localState i) with
+      | none => simp [hc, hcur] at h
+      | some κ =>
+          cases hstep : m.step (s.shared, s.localState i) κ c with
+          | none => simp [hc, hcur, hstep] at h
+          | some p =>
+              obtain ⟨p', κ'⟩ := p
+              simp [hc, hcur, hstep] at h
+              subst h
+              simp [hij]
+
+/-- 外部命令调度：`(组件 id, 命令)` 列表。 -/
+def SharedAsyncSystem.runWith (a : SharedAsyncSystem G L C Cmd Cap) :
+    List (Nat × Cmd) → SharedState G L → SharedState G L
+  | [], s => s
+  | (i, c) :: rest, s =>
+      match a.stepWith s i c with
+      | none => s
+      | some s' => a.runWith rest s'
+
+/-- 没有被调度器选中的组件，本地状态保持不变。 -/
+theorem SharedAsyncSystem.runWith_local_untouched
+    (a : SharedAsyncSystem G L C Cmd Cap) (sched : List (Nat × Cmd))
+    (s : SharedState G L) (i : Nat)
+    (h : ∀ p ∈ sched, p.1 ≠ i) :
+    (a.runWith sched s).localState i = s.localState i := by
+  induction sched generalizing s with
+  | nil => rfl
+  | cons p rest ih =>
+      obtain ⟨j, c⟩ := p
+      simp at h
+      unfold SharedAsyncSystem.runWith
+      cases hs : a.stepWith s j c with
+      | none => simp
+      | some s' =>
+          simp
+          have hji : j ≠ i := h.1
+          have hlocal : s'.localState i = s.localState i :=
+            a.stepWith_local_other s s' j i c (Ne.symm hji) hs
+          have hrest : ∀ p ∈ rest, p.1 ≠ i := by
+            intro p hp
+            exact h.2 p.1 p.2 hp
+          exact (ih s' hrest).trans hlocal
+
+/-- 成功的一步意味着组件存在、当前凭证存在，且 `step` 的前置条件成立。 -/
+theorem SharedAsyncSystem.stepWith_guard (a : SharedAsyncSystem G L C Cmd Cap)
+    (s s' : SharedState G L) (i : Nat) (c : Cmd)
+    (h : a.stepWith s i c = some s') :
+    ∃ (m : System (G × L) C Cmd Cap) (κ : Cap),
+      a.comp i = some m ∧
+      m.current (s.shared, s.localState i) = some κ ∧
+      m.guard (s.shared, s.localState i) κ c := by
+  unfold SharedAsyncSystem.stepWith at h
+  cases hc : a.comp i with
+  | none => simp [hc] at h
+  | some m =>
+      cases hcur : m.current (s.shared, s.localState i) with
+      | none => simp [hc, hcur] at h
+      | some κ =>
+          cases hstep : m.step (s.shared, s.localState i) κ c with
+          | none => simp [hc, hcur, hstep] at h
+          | some p =>
+              refine ⟨m, κ, rfl, hcur, ?_⟩
+              exact m.step_guard (s.shared, s.localState i) κ c p.1 p.2 hstep
+
 end Harness.Async

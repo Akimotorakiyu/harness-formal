@@ -96,7 +96,7 @@ run(item, S) =
 
 ---
 
-## 4. 十个系统的 `Cap` 统一表
+## 4. 十一个系统的 `Cap` 统一表
 
 | 系统 | 单/编排 | `Cap` 形态 | `commit` |
 |---|---|---|---|
@@ -110,8 +110,9 @@ run(item, S) =
 | Paperclip | 编排 | `claimEpoch + claimToken` | issue events |
 | T3 Code | 编排 | `parent thread + run` | event-sourced journal |
 | DeerFlow | 编排 | `execution epoch + current decision` | coordination task/execution ledger |
+| LoopForge | 编排 | `run generation + attempt` | run events / node artifacts |
 
-统一之后，「完成必须可归属」对十个系统是同一句话：
+统一之后，「完成必须可归属」对十一个系统是同一句话：
 
 > **没有当前 `Cap`，`complete` 返回 `none`。**
 
@@ -148,6 +149,20 @@ run(item, S) =
 - 多任务 board 实例：`boardSystem`、`board_claim_step`、`board_claim_guard_rejected`、
   `board_complete_stale`、`board_expire_step`、`board_claim_preserves_other`、
   `board_commit_appends`、`board_run_halted`。
+- workflow-as-data + 外部恢复：`Harness/WorkflowSystem.lean` 的 `WorkflowSystem`、
+  `toSystem`、`runWith`、`runWith_waiting_some/none`、`runWith_halt`、
+  `runWith_definition`、`resume_only_waiting`；它把冻结的 workflow 定义与 human gate
+  的 `resume` 接入统一 `System`，同时保持 `runWith` 不改变定义。
+- LoopForge 实例：`ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean` 的
+  `LoopRunState`、`loopForgeSystem`、`loopForgeWorkflowSystem`、
+  `loopForge_step_implies_guard`、`complete_stale_generation_rejected`、
+  `complete_stale_attempt_rejected`、`reject_preserves_workspace`、
+  `loopForge_runWith_definition`。
+- 共享状态异步调度：`Harness/Async.lean` 的 `SharedAsyncSystem`、`SharedState`、
+  `stepWith_local_other`、`runWith_local_untouched`、`stepWith_guard`；
+  `ThirdPartyAnalysis/Orchestration/LoopForgeScheduler.lean` 的 `loopAsync`、
+  `runStep_eq_stepWith`、`runStep_status_other`、`runSchedule_status_untouched`、
+  `runSchedule_wf`、`runStep_start_ready`、`readiness_ready_has_selected`。
 - board 进展性：`board_not_halted_has_ready`（未 halt ⇒ 存在 ready 任务）、
   `board_progress`（未 halt + ready 任务可 claim ⇒ 存在可 claim 任务）、
   `board_progress_step`（存在一条 enabled 的 claim step）、
@@ -195,8 +210,9 @@ run(item, S) =
 ## 7. 边界
 
 - 这是**结构统一**，不是行为等价：单 agent 的内部策略与编排的调度策略仍是各自实现。
-- `System` 已在 `Harness/Unified.lean` 中形式化，并接入 `Machine`、单个 `Task` 与
-  多任务 `Board` 三个实例。
+- `System` 已在 `Harness/Unified.lean` 中形式化，并接入 `Machine`、单个 `Task`、
+  多任务 `Board` 与 LoopForge run-level 实例；`Harness/WorkflowSystem.lean` 进一步补上
+  workflow-as-data 与外部恢复。
 - `boardSystem` 的 DAG/queue/gate/budget 仍由 `Task` 字段与
   `Harness/Orchestration.lean` 的组件表达。
 - 已证明**单步进展性 / deadlock freedom**：未 halt 且 ready 任务可 claim 时，存在 enabled
@@ -213,4 +229,4 @@ run(item, S) =
   尚未强制所有 `System` 实例必须使用 `LinearCap`。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
   仍是运行时问题。
-- 十个系统的产品形态、UI、持久化后端、网络协议不在此视角内。
+- 十一个系统的产品形态、UI、持久化后端、网络协议不在此视角内。

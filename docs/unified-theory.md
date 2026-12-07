@@ -212,9 +212,60 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - `AsyncBisimCmd`：命令敏感异步 bisimulation 定义；
 - `round_robin_infinite`：round-robin 选择器无限次选中每个组件。
 
+共享状态的并行分支用 `SharedAsyncSystem`：
+
+```lean
+structure SharedAsyncSystem (G L C Cmd Cap) where
+  comp : Nat → Option (System (G × L) C Cmd Cap)
+
+structure SharedState (G L) where
+  shared : G
+  localState : Nat → L
+```
+
+- `stepWith`：用外部命令推进组件 `i`，提交后写回共享 `G` 和 `i` 的本地状态；
+- `stepWith_local_other`：推进 `i` 不改变 `j ≠ i` 的本地状态；
+- `runWith_local_untouched`：没有被调度到的组件，本地状态不变；
+- `stepWith_guard`：成功一步蕴含组件的 `guard`。
+
+LoopForge 的 `LoopForgeScheduler.lean` 用这个结构组合节点分支，并证明
+`runStep_status_other` / `runSchedule_status_untouched` / `runSchedule_wf`。
+
 这是异步交错的最小语义；真实线程、取消竞态、概率调度仍不在模型内。
 
-## 10. 当前边界
+## 10. Workflow-as-data 与外部恢复
+
+`System` 假设转移关系固定、运行由 fuel 驱动。编排系统还需要两类语义：
+
+1. **workflow-as-data**：运行状态携带冻结的定义 `D`，转移由 `D` 参数化；
+2. **外部恢复**：human gate/外部事件在 `waiting` 状态唤醒系统。
+
+`Harness/WorkflowSystem.lean` 给出扩展：
+
+```lean
+structure WorkflowSystem (D S C Cmd Cap) where
+  definition : S → D
+  system     : D → System S C Cmd Cap
+  waiting    : S → Prop
+  resume     : S → Cmd → Option (S × Cap)
+  step_definition   : ...
+  commit_definition : ...
+  resume_definition : ...
+  resume_guard      : ...
+```
+
+- `toSystem`：投影回统一 `System`，上下文变为 `D × C`；
+- `runWith`：外部命令序列驱动；`waiting` 时走 `resume`，否则走显式
+  `step`/`commit`/`halt`；
+- `runWith_definition`：整条外部命令序列保持冻结的 workflow 定义；
+- `resume_only_waiting`：恢复只在 `waiting` 时发生。
+
+shared workspace 与 artifact 仍在 `S` 内；具体实例证明 frame 律。例如
+`ThirdPartyAnalysis/Orchestration/LoopForgeSystem.lean` 的
+`reject_preserves_workspace` / `retry_preserves_workspace` 证明返工与重跑
+不会撤销 workspace 中已写入的文件。
+
+## 11. 当前边界
 
 - Trace 只记录命令，不记录完整事件/时间；`Trace.actionLog_eq` 已把 trace 命令序列接回 `actionLog`。
 - Bisimulation 已补 trace 保持与传递性，但异步组合下的 bisimulation 保持未证；
@@ -222,11 +273,14 @@ def AsyncSystem.step (a) (s) (i) : Option (AState S)
 - 有异步交错模型，但没有真实线程、取消竞态、概率调度；
 - 有 `run_untouched` / `run_untouched_set` 调度级非干扰，并有 `Harness/Security.lean` 的 low/high scope 非干扰；仍没有动态标签和隐通道模型；
 - 没有实现级 refinement（Rust/TS 到 Lean）。
+- `WorkflowSystem` 已建模 workflow-as-data 与外部恢复，但没有通用的 shared-workspace
+  effect/frame 类型；`AsyncSystem` 仍假设组件状态独立。
 
-## 11. 下一步
+## 12. 下一步
 
 1. 异步组合下的 bisimulation 保持；
 2. `Fair` + `LeadsTo` 的强/弱公平版本；
 3. serial / supervise / cancellation / race；
 4. 完整 noninterference 与 capability sandbox；
-5. 压缩与崩溃恢复的 replay refinement。
+5. 压缩与崩溃恢复的 replay refinement；
+6. workflow 版本之间的 refinement 与 shared workspace 的 effect 代数。

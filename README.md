@@ -41,6 +41,7 @@ Harness/
   Implementation.lean     # 实现→抽象 refinement 接口
   Plugin.lean             # 统一插件：精确逆、补偿、不可逆残差
   Workflow.lean           # 任务/业务状态机：分叉合并、并发组、重试、裁决
+  WorkflowSystem.lean     # 统一扩展：workflow-as-data + 外部恢复
   Calculus.lean           # trace/refinement/invariant/liveness 语义
   Composition.lean        # lockstep product 组合
   Async.lean              # 异步交错、非干扰、公平调度
@@ -60,12 +61,15 @@ ThirdPartyAnalysis/       # 第三方分析：独立领域证明
   Dsh.lean
   Codex.lean
   ZCode.lean
-  Orchestration/          # 五个编排系统的证明
+  Orchestration/          # 六个编排系统的证明
     Orca.lean
     Multica.lean
     Paperclip.lean
     T3Code.lean
     DeerFlow.lean
+    LoopForge.lean
+    LoopForgeSystem.lean
+    LoopForgeScheduler.lean
     OVERVIEW.md
     SYNTHESIS.md
     README.md
@@ -114,7 +118,7 @@ $$
 | `PluginAlgebra` | 精确逆 / 补偿 / 不可逆 | exact 回到前态、不可逆只留残差 |
 
 编排层另有八个组件：`Task`、`Dag`、`Gate`、`Queue`、`Grant`、`Budget`、`handoff`、
-`Journal`，见 [框架总纲 §3](docs/framework.md)；五个编排系统的证明见
+`Journal`，见 [框架总纲 §3](docs/framework.md)；六个编排系统的证明见
 [Agent 编排](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)。
 
 ## 实例接线
@@ -133,6 +137,6 @@ $$
 
 - [框架总纲](docs/framework.md)
 - [实例映射与定理索引](docs/instances.md)
-- [Agent 编排：五个系统的形式化](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)
+- [Agent 编排：六个系统的形式化](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)
 - [Agent 编排的统一视角](ThirdPartyAnalysis/Orchestration/SYNTHESIS.md)
 - [Agent 与编排的统一视角](docs/unified-view.md)
