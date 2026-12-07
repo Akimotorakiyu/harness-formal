@@ -3,7 +3,7 @@
 本文件说明 `Harness/Orchestration.lean` 的通用编排组件，以及五个系统如何接入。
 它们都回答同一个问题：**谁在什么时候可以开始、继续、完成或取消一项工作。**
 
-统一视角见 [orchestration-synthesis.md](orchestration-synthesis.md)：
+统一视角见 [SYNTHESIS.md](SYNTHESIS.md)：
 编排是「偏序工作集上的、带线性凭证与事件提交的守卫式状态转移」。
 
 ## 1. 通用组件

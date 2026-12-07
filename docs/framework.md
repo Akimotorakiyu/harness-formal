@@ -15,7 +15,7 @@
 它们不是十个互不相干的实现。前五个是**单 agent 执行框架**，后五个是**多 agent/任务编排系统**；
 把它们放在一起，可以看到同一个反馈回路与同一组调度判定在十个系统里的参数选择。
 本文给出共同框架，以及每个组件在 Lean 中证明的定律；编排层的细节另见
-[orchestration.md](orchestration.md)，统一视角下的横向评价见
+[OVERVIEW.md](../ThirdPartyAnalysis/Orchestration/OVERVIEW.md)，统一视角下的横向评价见
 [unified-evaluation.md](unified-evaluation.md)。
 
 框架不声称「所有系统都一样」。它声称：**每个系统都可以通过七个执行接口或八个编排接口
@@ -331,7 +331,7 @@ structure Effect (S) where
   把 `Machine.run` 接到 `machineToSystem.run`；不抽取 Rust/TS 代码。
 
 统一视角（守卫式线性状态单子、分隔续延、workflow Petri net）见
-[orchestration-synthesis.md](orchestration-synthesis.md)；
+[SYNTHESIS.md](../ThirdPartyAnalysis/Orchestration/SYNTHESIS.md)；
 把单 agent 与编排统一成同一个递归 `System` 的视角见
 [unified-view.md](unified-view.md)。
 

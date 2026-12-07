@@ -66,13 +66,15 @@ ThirdPartyAnalysis/       # 第三方分析：独立领域证明
     Paperclip.lean
     T3Code.lean
     DeerFlow.lean
+    OVERVIEW.md
+    SYNTHESIS.md
+    README.md
   README.md
 ThirdPartyAnalysis.lean   # 第三方分析库入口
 Harness.lean              # 汇总入口
 docs/
   framework.md            # 框架总纲
   instances.md            # 实例映射与定理索引
-  orchestration.md        # 编排设计与证明
   unified-evaluation.md   # 统一视角下的评价
   plugin-framework.md     # 统一插件框架：可逆/补偿/不可逆
   workflow.md             # 任务/业务状态机与完备性
@@ -113,7 +115,7 @@ $$
 
 编排层另有八个组件：`Task`、`Dag`、`Gate`、`Queue`、`Grant`、`Budget`、`handoff`、
 `Journal`，见 [框架总纲 §3](docs/framework.md)；五个编排系统的证明见
-[Agent 编排](docs/orchestration.md)。
+[Agent 编排](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)。
 
 ## 实例接线
 
@@ -131,6 +133,6 @@ $$
 
 - [框架总纲](docs/framework.md)
 - [实例映射与定理索引](docs/instances.md)
-- [Agent 编排：四个系统的形式化](docs/orchestration.md)
-- [Agent 编排的统一视角](docs/orchestration-synthesis.md)
+- [Agent 编排：五个系统的形式化](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)
+- [Agent 编排的统一视角](ThirdPartyAnalysis/Orchestration/SYNTHESIS.md)
 - [Agent 与编排的统一视角](docs/unified-view.md)
