@@ -1,6 +1,6 @@
 # Harness Formal
 
-五种 coding-agent harness 的共同框架，以及它们在 Lean 4 中的实例证明。
+五种 coding-agent harness 与六个编排系统的共同框架，以及它们在 Lean 4 中的实例证明。
 
 调研对象：
 
@@ -9,12 +9,21 @@
 - [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
 - [openai/codex](https://github.com/openai/codex)
 - [zai-org/ZCode](https://github.com/zai-org/ZCode)
+- 编排：[Orca](ThirdPartyAnalysis/Orchestration/Orca.lean)、
+  [Multica](ThirdPartyAnalysis/Orchestration/Multica.lean)、
+  [Paperclip](ThirdPartyAnalysis/Orchestration/Paperclip.lean)、
+  [T3 Code](ThirdPartyAnalysis/Orchestration/T3Code.lean)、
+  [DeerFlow](ThirdPartyAnalysis/Orchestration/DeerFlow.lean)、
+  [LoopForge](ThirdPartyAnalysis/Orchestration/LoopForge.lean)
 
-本仓库做三件事：
+本仓库做四件事：
 
 1. 把五份独立的 Lean 证明迁移到统一工程。
 2. 在 `Harness/Framework.lean` 中证明共同框架的定律；每个 harness 通过 `Harness/Adapters/` 接入框架。
-3. 用 `docs/framework.md` 给出框架总纲。
+3. 在 `Harness/Orchestration.lean` 中证明通用编排组件，并在
+   `ThirdPartyAnalysis/Orchestration/` 给出六个编排系统的独立领域证明。
+4. 用 `docs/framework.md` 给出框架总纲，用
+   `ThirdPartyAnalysis/Orchestration/OVERVIEW.md` 给出编排系统总览。
 
 ## 构建
 
@@ -50,6 +59,12 @@ Harness/
   ResourcePool.lean       # N-slot 资源池与容量不变量
   WaitGraph.lean          # wait-for graph 无环
   Persistence.lean        # 事件日志与 replay
+  Scheduler.lean          # 调度器/交错 API
+  Security.lean           # 标签非干扰：静态 scope + 动态标签
+  Boundary.lean           # 信任与执行边界
+  Cancel.lean             # 取消/错误状态机
+  Transaction.lean        # 日志幂等、隔离与恢复
+  Linearizability.lean    # 顺序链与线性化
   Adapters/               # 每个 harness 接入框架的桥
     FreeHand.lean
     Pi.lean
@@ -84,6 +99,7 @@ docs/
   plugin-framework.md     # 统一插件框架：可逆/补偿/不可逆
   workflow.md             # 任务/业务状态机与完备性
   unified-theory.md       # 统一理论的语义/组合/持久化层
+  unified-view.md         # Agent 与编排的统一视角
   resource-race.md        # 竞态资源与死锁顺序
   completion.md           # 整体证明清单与边界
 ```
@@ -121,6 +137,47 @@ $$
 编排层另有八个组件：`Task`、`Dag`、`Gate`、`Queue`、`Grant`、`Budget`、`handoff`、
 `Journal`，见 [框架总纲 §3](docs/framework.md)；六个编排系统的证明见
 [Agent 编排](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)。
+
+## 编排一页
+
+编排层把一次交付拆成四个可组合判定：
+
+```text
+Orchestrator = schedule ∘ admit ∘ own ∘ commit
+```
+
+- `admit`：依赖、gate、预算、并发、租约是否允许开始；
+- `own`：dispatch / lease / epoch / token 谁拥有这次执行；
+- `schedule`：ready 集合、条件路由、汇合规则；
+- `commit`：事件先提交，effect 后生效。
+
+通用编排组件在 `Harness/Orchestration.lean`：`Task`、`Dag`、`Gate`、`Queue`、
+`Grant`、`Budget`、`handoff`、`Journal`。多任务执行实例在 `Harness/Unified.lean`
+（`taskSystem`、`boardSystem`、`fairSystem`）；`Harness/WorkflowSystem.lean`
+补上 workflow-as-data 与 human-gate 外部恢复；`Harness/Async.lean` 的
+`SharedAsyncSystem` 处理共享状态下的并行分支。
+
+| 系统 | 工作单元 | 准入 / 路由 | 完成权威 | 关键定理 |
+|---|---|---|---|---|
+| Orca | Task + Dispatch | Task DAG、dispatch gate | active dispatch | `dispatch_identifies_task`、`worker_done_once`、`fenced_worker_cannot_complete` |
+| Multica | Issue | `blocked_by`、并发上限、squad 路由 | assignee + run | `unresolved_blocker_not_ready`、`at_cap_no_dispatch`、`dispatch_routes_to_target` |
+| Paperclip | Issue / Task | 预算、审批、org chart、TTL lease | `claimEpoch + claimToken` | `approve_fund_eligible`、`claim_expires_exactly`、`expire_poison` |
+| T3 Code | Thread + Run | delegation tree、permission | parent thread / run | `stopSubtree`、`stop_parent_and_child`、`t3_effect_after_commit` |
+| DeerFlow | Coordinator Task / Worker Run | capacity / quota / `depends_on` | execution epoch + decision | `submit_rejects_invalid`、`rootOutcome_nil`、`cancel_fences_old_epoch` |
+| LoopForge | LOOP node / run | join rule、human gate、runner lease | generation + attempt | `awaitGate_reaches_waiting`、`bumpGeneration_increases`、`loopForge_run_terminates_or_stuck` |
+
+六个系统共享同一套「状态 + 守卫 + 凭证 + 提交」视角，但代码形态不同：
+
+- `ThirdPartyAnalysis/Orchestration/` 下是各自的独立领域模型；
+- `LoopForgeSystem.lean` 把 LoopForge 进一步装配成 `loopForgeSystem`
+  （`System LoopRunState LoopRunState LoopRunCmd Unit`），并用 `loopForgeWorkflowSystem`
+  接入 frozen workflow 与 human gate；
+- `LoopForgeScheduler.lean` 用 `SharedAsyncSystem` 装配并行分支调度；
+- 其余五个系统的统一化比较见
+  [SYNTHESIS.md](ThirdPartyAnalysis/Orchestration/SYNTHESIS.md)。
+
+细节与边界见
+[编排系统总览](ThirdPartyAnalysis/Orchestration/OVERVIEW.md)。
 
 ## 实例接线
 
