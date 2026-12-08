@@ -194,8 +194,8 @@ Orchestrator = schedule ∘ admit ∘ own ∘ commit
 | DSH | `LogAlgebra`、`RegistryAlgebra` | `DshFramework.witness_via_framework`、`lifo_via_framework` |
 | Codex | `GateAlgebra` | `CodexFramework.gateAlgebra`、`deny_wins_maps` |
 | ZCode | `GateAlgebra`、`PlanAlgebra` | `ZCodeFramework.gateAlgebra`、`plan_subset_instance` |
-| goose | `GateAlgebra` | `GooseFramework.gateAlgebra`、`user_never_no_exec` |
-| Harness² | `GateAlgebra` | `Harness2Framework.gateAlgebra`、`invalid_not_accepted` |
+| goose | `GateAlgebra`、`System`、`WorkflowSystem` | `GooseFramework.gateAlgebra`、`goose_runWith_definition` |
+| Harness² | `GateAlgebra`、`System`、`WorkflowSystem` | `Harness2Framework.gateAlgebra`、`harness2_runWith_plan` |
 
 每个 harness 的领域定律仍保留在 `ThirdPartyAnalysis/`；`Adapters` 只做类型映射和契约实例化，不重写领域证明。
 

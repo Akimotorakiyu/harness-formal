@@ -308,6 +308,22 @@ def gateAlgebra : Harness.GateAlgebra Goose.Action (BrokerDecision String) Strin
 - `GooseFramework.user_never_no_exec`：非 Auto 的显式 NeverAllow ⇒ 不执行；
 - `GooseFramework.gateAlgebra` 的五个字段。
 
+### 统一 `System` / `WorkflowSystem`
+
+goose session 还装配成完整的统一实例：
+
+```lean
+def gooseSystem : System GooseRunState GooseRunState GooseCmd Unit
+def gooseWorkflowSystem :
+    WorkflowSystem Goose.Mode GooseRunState GooseRunState GooseCmd Unit
+```
+
+- `gooseSystem`：`request → inspect → execute/discard`，`approval` 未确认时 policy 停住；
+- `gooseWorkflowSystem`：`definition = mode`，`waiting = isWaiting`，
+  `resume` 只接受 `confirm`；
+- `step_mode` / `resume_mode` / `goose_runWith_definition`：整条外部命令序列保持 mode 不变；
+- `step_guard`：`System.step` 成功蕴含 guard。
+
 ### 边界
 
 不形式化 Rust async runtime、MCP 传输、session 文件格式、LLM 只读检测的模型质量、
@@ -369,6 +385,22 @@ def gateAlgebra : Harness.GateAlgebra Acceptance (BrokerDecision String) String
 - `Harness2Framework.invalid_not_accepted`：validation 失败 ⇒ 不接受；
 - `Harness2Framework.valid_accepted`：validation 成功 ⇒ 接受；
 - `Harness2Framework.gateAlgebra` 的五个字段。
+
+### 统一 `System` / `WorkflowSystem`
+
+Harness² 的递归控制循环也装配成统一实例：
+
+```lean
+def harness2System : System Harness2RunState Harness2RunState Harness2Cmd Unit
+def harness2WorkflowSystem :
+    WorkflowSystem (Harness2.Mode × Nat) Harness2RunState Harness2RunState
+      Harness2Cmd Unit
+```
+
+- `harness2System`：按 3k stages 推进 propose/advance，然后 select、judge；`halt` 看 judged；
+- `harness2WorkflowSystem`：`definition = (mode, k)`，`waiting` 是 selection 已提交但未 judge；
+- `step_plan` / `resume_plan` / `harness2_runWith_plan`：整条外部命令序列保持 `(mode, k)`；
+- `resume_waiting` / `step_guard`：外部 judge 只在 waiting 时发生，step 成功蕴含 guard。
 
 ### 边界
 

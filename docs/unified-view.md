@@ -162,6 +162,12 @@ run(item, S) =
   `awaitGate_reaches_waiting`、`bumpGeneration_increases`、
   `reject_preserves_workspace`、`loopForge_runWith_definition`、
   `loopForge_run_terminates_or_stuck`。
+- goose 实例：`Harness/Adapters/Goose.lean` 的 `GooseRunState`、`gooseSystem`、
+  `gooseWorkflowSystem`、`step_guard`、`step_mode`、`resume_waiting`、
+  `goose_runWith_definition`；approval 是外部 `resume`。
+- Harness² 实例：`Harness/Adapters/Harness2.lean` 的 `Harness2RunState`、
+  `harness2System`、`harness2WorkflowSystem`、`step_guard`、`step_plan`、
+  `resume_waiting`、`harness2_runWith_plan`；judge 是外部 `resume`。
 - 共享状态异步调度：`Harness/Async.lean` 的 `SharedAsyncSystem`、`SharedState`、
   `stepWith_local_other`、`runWith_local_untouched`、`stepWith_guard`；
   `ThirdPartyAnalysis/Orchestration/LoopForgeScheduler.lean` 的 `loopAsync`、

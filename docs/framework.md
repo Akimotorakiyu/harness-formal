@@ -715,6 +715,10 @@ Codex、ZCode 与 goose 则把复杂度放在 `δ` 之前的 **guard**：
 | 公平调度 System | `Harness.Unified.fairSystem` |
 | 公平 run = schedule | `Harness.Unified.fair_run_schedule` |
 | 公平 run 终止 | `Harness.Unified.fair_run_terminates` |
+| goose session System | `Harness.Adapters.Goose.gooseSystem` |
+| goose WorkflowSystem | `Harness.Adapters.Goose.gooseWorkflowSystem` |
+| Harness² recursion System | `Harness.Adapters.Harness2.harness2System` |
+| Harness² WorkflowSystem | `Harness.Adapters.Harness2.harness2WorkflowSystem` |
 | finish = claim+complete | `Harness.Unified.board_finish_eq_claim_complete` |
 | claim 后 complete | `Harness.Unified.claim_then_complete` |
 | 线性凭证 issue | `Harness.Linear.issue_twice_none` |
