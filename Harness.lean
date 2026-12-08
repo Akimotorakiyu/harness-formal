@@ -29,9 +29,11 @@ import ThirdPartyAnalysis.Dsh
 import ThirdPartyAnalysis.Codex
 import ThirdPartyAnalysis.ZCode
 import ThirdPartyAnalysis.Goose
+import ThirdPartyAnalysis.Harness2
 import Harness.Adapters.FreeHand
 import Harness.Adapters.Pi
 import Harness.Adapters.Dsh
 import Harness.Adapters.Codex
 import Harness.Adapters.ZCode
 import Harness.Adapters.Goose
+import Harness.Adapters.Harness2

@@ -4,4 +4,5 @@ import ThirdPartyAnalysis.Dsh
 import ThirdPartyAnalysis.Codex
 import ThirdPartyAnalysis.ZCode
 import ThirdPartyAnalysis.Goose
+import ThirdPartyAnalysis.Harness2
 import ThirdPartyAnalysis.Orchestration

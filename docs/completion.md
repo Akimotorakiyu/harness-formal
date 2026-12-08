@@ -81,8 +81,8 @@
 
 ## 6. 验证
 
-- `lake build`：99 jobs
+- `lake build`：103 jobs
 - `grep -RIn "sorry" Harness ThirdPartyAnalysis`：无结果
 - 新增：trace↔run、异步命令 trace、资源请求/服务、join 动作、实际树启动/停止、能力守卫、
   plugin unload 分类、Task.expire 状态守卫、board 状态相关 policy 与终态 halt、
-  Lock/Pool 去重与不变量、WorkflowSystem、LoopForge 统一实例、goose 状态机/permission/approval
+  Lock/Pool 去重与不变量、WorkflowSystem、LoopForge 统一实例、goose 状态机/permission/approval、Harness² 预算/selection 分离

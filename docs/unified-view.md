@@ -96,7 +96,7 @@ run(item, S) =
 
 ---
 
-## 4. 十二个系统的 `Cap` 统一表
+## 4. 十三个系统的 `Cap` 统一表
 
 | 系统 | 单/编排 | `Cap` 形态 | `commit` |
 |---|---|---|---|
@@ -106,6 +106,7 @@ run(item, S) =
 | Codex | 单 | approval ticket / sandbox policy | rollout |
 | ZCode | 单 | permission broker ticket | session event |
 | goose | 单 | 隐式 run token / approval ticket | session + conversation |
+| Harness² | meta | 隐式 run token / recursion budget | executable runs + harness tree |
 | Orca | 编排 | `dispatchId` | Run mailbox |
 | Multica | 编排 | `assignee + runId` | execution log |
 | Paperclip | 编排 | `claimEpoch + claimToken` | issue events |
@@ -113,7 +114,7 @@ run(item, S) =
 | DeerFlow | 编排 | `execution epoch + current decision` | coordination task/execution ledger |
 | LoopForge | 编排 | `run generation + attempt` | run events / node artifacts |
 
-统一之后，「完成必须可归属」对十二个系统是同一句话：
+统一之后，「完成必须可归属」对十三个系统是同一句话：
 
 > **没有当前 `Cap`，`complete` 返回 `none`。**
 
@@ -232,4 +233,4 @@ run(item, S) =
   尚未强制所有 `System` 实例必须使用 `LinearCap`。
 - `System.run` 有 fuel 上界，但没有证明递归 `spawn` 的跨层终止性；递归深度与栈安全
   仍是运行时问题。
-- 十二个系统的产品形态、UI、持久化后端、网络协议不在此视角内。
+- 十三个系统的产品形态、UI、持久化后端、网络协议不在此视角内。

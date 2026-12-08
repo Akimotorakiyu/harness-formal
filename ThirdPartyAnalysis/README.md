@@ -1,6 +1,6 @@
 # 第三方分析
 
-这里放的是六个被调研 harness 的**独立 Lean 4 证明**，不属于通用框架本身：
+这里放的是七个被调研 harness 的**独立 Lean 4 证明**，不属于通用框架本身：
 
 - `FreeHand.lean` — microsoft/FreeHand
 - `Pi.lean` — earendil-works/pi
@@ -8,6 +8,7 @@
 - `Codex.lean` — openai/codex
 - `ZCode.lean` — zai-org/ZCode
 - `Goose.lean` — aaif-goose/goose（oi-kit 状态机、permission 模式、approval、extensions、subagent 隔离）
+- `Harness2.lean` — google-research/harness2（预算恒等式、editable surface、proposal fallback、selection/judge 分离、library 隔离）
 
 每个文件保留该 harness 自己的状态、机制与领域定理。通用框架在 `Harness/Framework.lean`，
 接入桥在 `Harness/Adapters/`。

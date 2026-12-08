@@ -1,7 +1,7 @@
 # 实例映射与定理索引
 
-本文件说明六个 harness 如何接入 `Harness/Framework.lean`。`ThirdPartyAnalysis/`（第三方分析）
-保留六个 harness 的独立领域证明；`Adapters/` 只做类型映射和契约实例化。
+本文件说明七个 harness 如何接入 `Harness/Framework.lean`。`ThirdPartyAnalysis/`（第三方分析）
+保留七个 harness 的独立领域证明；`Adapters/` 只做类型映射和契约实例化。
 
 ---
 
@@ -315,24 +315,86 @@ def gateAlgebra : Harness.GateAlgebra Goose.Action (BrokerDecision String) Strin
 
 ---
 
-## 7. 框架组件 ↔ 实例总表
+## 7. Harness²
 
-| 框架组件 | FreeHand | Pi | DSH | Codex | ZCode | goose |
-|---|---|---|---|---|---|---|
-| `Lens` | ✅ `contextLens` | ✅ `branchLens` | — | — | — | — |
-| `Machine` | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 |
-| `MonotoneStep` | ✅ `monotone` | — | — | — | — | — |
-| `LogAlgebra` | — | — | ✅ `logAlgebra` | — | — | — |
-| `RegistryAlgebra` | — | — | ✅ `registryAlgebra` | — | — | — |
-| `GateAlgebra` | — | — | — | ✅ `gateAlgebra` | ✅ `gateAlgebra` | ✅ `gateAlgebra` |
-| `PlanAlgebra` | — | — | — | — | ✅ `planAlgebra` | — |
+**领域证明**：`ThirdPartyAnalysis/Harness2.lean`  
+**适配层**：`Harness/Adapters/Harness2.lean`  
+**接入组件**：`GateAlgebra`
+
+对应 [google-research/harness2](https://github.com/google-research/harness2)（v0.1.0）。
+Harness² 是 **递归 harness 优化**：固定模型权重，围绕模型的 c1..c8 harness 被
+Propose–Probe–Compose 反复编辑；task-level 递归与 harnessing-level 递归共享同一套预算。
+
+### 预算恒等式
+
+- `expectedRollouts` / `expectedSessions`：`R = 4k`、`P = 3k`；
+- `parallelStages_length` / `sequentialStages_length`：两种模式都是 3k stages；
+- `rolloutLabels_length`：base k + 3k = 4k rollouts；
+- `schedule_counts`：两种模式的标签数量都满足预算恒等式；
+- `wf_counts` / `wf_nodup`：Ledger 的 R/P 与无重复标签。
+
+### editable surface 与 proposal
+
+- `read_mem` / `offsurface_not_read` / `reserved_not_read`：只能读 editable surface，
+  越界路径和保留脚本不会进入 proposal 输入；
+- `tryProposal_valid`：只有 `valid = true` 的 proposal 才会被接受；
+- `improveStage_accepted`：接受的结果来自第一次或第二次合法 proposal；
+- `improveStage_fellBack`：两次都不合法时，结果等于 fallback。
+
+### selection pool
+
+- `poolLabels_length`：parallel 的 pool 是 `agg1..aggk`，sequential 是 `c1..ck`，长度 k；
+- `base_not_in_pool` / `base_not_chosen`：base/reference execution 不在 pool 中；
+- `chosen_mem_pool`：selection 只能从 pool 里取。
+
+### library 与 judge
+
+- `add_same_domain_valid`：同 domain 且 cue/lesson/evidence 都非空才入库；
+- `add_other_domain_none` / `add_invalid_none`：跨 domain 或证据不完整不入库；
+- `judge_selection_failed`：selection 失败时 judge 返回 `none`；
+- `judge_failed_not_zero`：judge 失败不是 0；
+- `ungraded_frac_none`：没有分子/正分母时 fraction 为 `none`，不进入分母。
+
+### GateAlgebra
+
+```lean
+def validityToAcceptance : Bool → Acceptance
+def runAcceptance (valid) (broker) (input) :=
+  Harness.gateRun (acceptanceToCheck (validityToAcceptance valid)) broker input
+def gateAlgebra : Harness.GateAlgebra Acceptance (BrokerDecision String) String
+```
+
+框架定理：
+
+- `Harness2Framework.invalid_not_accepted`：validation 失败 ⇒ 不接受；
+- `Harness2Framework.valid_accepted`：validation 成功 ⇒ 接受；
+- `Harness2Framework.gateAlgebra` 的五个字段。
+
+### 边界
+
+不形式化 Python/uv 运行时、OpenCode/Codex executor、benchmark adapter、真实 LLM
+proposal 质量、judge 模型、Docker/Pandoc 等外部工具。
+
+---
+
+## 8. 框架组件 ↔ 实例总表
+
+| 框架组件 | FreeHand | Pi | DSH | Codex | ZCode | goose | Harness² |
+|---|---|---|---|---|---|---|---|
+| `Lens` | ✅ `contextLens` | ✅ `branchLens` | — | — | — | — | — |
+| `Machine` | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 |
+| `MonotoneStep` | ✅ `monotone` | — | — | — | — | — | — |
+| `LogAlgebra` | — | — | ✅ `logAlgebra` | — | — | — | — |
+| `RegistryAlgebra` | — | — | ✅ `registryAlgebra` | — | — | — | — |
+| `GateAlgebra` | — | — | — | ✅ `gateAlgebra` | ✅ `gateAlgebra` | ✅ `gateAlgebra` | ✅ `gateAlgebra` |
+| `PlanAlgebra` | — | — | — | — | ✅ `planAlgebra` | — | — |
 
 「回路抽象」表示该 harness 的 loop 可以用 `Machine` 描述，但适配层没有为它单独建一个
 record；它的领域 loop 证明仍在 `ThirdPartyAnalysis/`。
 
 ---
 
-## 8. 复现
+## 9. 复现
 
 ```bash
 lake build
