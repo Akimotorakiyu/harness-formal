@@ -1,4 +1,4 @@
-# 统一视角下的评价：五个单 agent 与六个编排
+# 统一视角下的评价：六个单 agent 与六个编排
 
 ## 0. 评价范围
 
@@ -32,7 +32,7 @@ System (S C Cmd Cap)
 
 ---
 
-## 1. 五个单 agent：都是 `Cap` 隐式的 `System`
+## 1. 六个单 agent：都是 `Cap` 隐式的 `System`
 
 | 系统 | `Cap` | 控制面重心 | 上下文所有权 | 终止条件 | 评价 |
 |---|---|---|---|---|---|
@@ -41,16 +41,19 @@ System (S C Cmd Cap)
 | **DSH** | 隐式 run token | 工具/事件管线 | append-only event log | 无欠账 | 审计与插件可逆性强，`Cap` 仍隐式 |
 | **Codex** | approval ticket / sandbox policy | execpolicy × sandbox × approval | rollout + config | 请求完成 | 安全边界强，但决策单位偏整条命令 |
 | **ZCode** | broker ticket | AST + per-invocation + plan | session + rules | 请求完成 | 权限粒度最细，guard 复杂度最高 |
+| **goose** | 隐式 run token / approval ticket | permission inspector + approval | session + conversation | pass yield / 无 operation 适用 | 状态机显式，permission 模式分层清楚 |
 
-用统一视角看，它们不是五套回路，而是同一个回路把复杂度放在了不同函数上：
+用统一视角看，它们不是六套回路，而是同一个回路把复杂度放在了不同函数上：
 
 - **FreeHand** 放在 `adopt`：模型可以重写状态，所以最自由。
 - **Pi** 放在 `get`：`adopt` 基本恒等，历史不可变。
 - **DSH** 放在 `commit/derive`：事件日志是唯一事实源。
 - **Codex** 放在 `guard`：先决定命令能不能跑。
 - **ZCode** 把 `guard` 细分到每个 invocation，`ask` 还能进 broker 修改输入。
+- **goose** 把 `guard` 放在 permission inspector，`approval` operation 在确认前 yield。
 
-它们都没有真正的 `spawn`；多 agent 不是这一层的原语。
+它们（包括 goose 的 foreground subagent）都没有把多 agent 作为执行层原语；
+子 agent 是 session 层的受控派生，不是 loop 的原语。
 
 ---
 
@@ -109,7 +112,8 @@ Control layer B: coordination System
 ## 4. 评价结论
 
 1. **单 agent 的优劣，主要看复杂度放在哪个函数上。**
-   FreeHand 放 `adopt`，Pi 放 `get`，DSH 放 `commit`，Codex 放 `guard`，ZCode 放细粒度 `guard`。
+   FreeHand 放 `adopt`，Pi 放 `get`，DSH 放 `commit`，Codex 放 `guard`，
+ZCode 放细粒度 `guard`，goose 放 permission inspector + approval yield。
    没有哪个更“正确”，只是把不变量放在了不同位置。
 
 2. **编排的优劣，主要看 `Cap` 是否与完成权威一致。**

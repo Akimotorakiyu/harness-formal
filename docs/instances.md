@@ -1,7 +1,7 @@
 # 实例映射与定理索引
 
-本文件说明五个 harness 如何接入 `Harness/Framework.lean`。`ThirdPartyAnalysis/`（第三方分析）
-保留五个 harness 的独立领域证明；`Adapters/` 只做类型映射和契约实例化。
+本文件说明六个 harness 如何接入 `Harness/Framework.lean`。`ThirdPartyAnalysis/`（第三方分析）
+保留六个 harness 的独立领域证明；`Adapters/` 只做类型映射和契约实例化。
 
 ---
 
@@ -245,24 +245,94 @@ def planAlgebra : Harness.PlanAlgebra ZCode.Mode ZCode.ToolClass
 
 ---
 
-## 6. 框架组件 ↔ 实例总表
+## 6. goose
 
-| 框架组件 | FreeHand | Pi | DSH | Codex | ZCode |
-|---|---|---|---|---|---|
-| `Lens` | ✅ `contextLens` | ✅ `branchLens` | — | — | — |
-| `Machine` | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 |
-| `MonotoneStep` | ✅ `monotone` | — | — | — | — |
-| `LogAlgebra` | — | — | ✅ `logAlgebra` | — | — |
-| `RegistryAlgebra` | — | — | ✅ `registryAlgebra` | — | — |
-| `GateAlgebra` | — | — | — | ✅ `gateAlgebra` | ✅ `gateAlgebra` |
-| `PlanAlgebra` | — | — | — | — | ✅ `planAlgebra` |
+**领域证明**：`ThirdPartyAnalysis/Goose.lean`  
+**适配层**：`Harness/Adapters/Goose.lean`  
+**接入组件**：`GateAlgebra`
+
+对应 [aaif-goose/goose](https://github.com/aaif-goose/goose)（v1.62.0）。goose 分成
+oi-kit 状态机与 goose agent 两层：operation 决定下一步，permission inspector 决定
+工具调用是 allow / deny / ask，approval operation 在用户确认前 yield。
+
+### 状态机
+
+- `firstApplicable_nil` / `firstApplicable_all_notApplicable`：所有 operation 都不适用时 yield；
+- `firstApplicable_applied` / `firstApplicable_yielded` / `firstApplicable_yieldedWith`：
+  第一个适用的 operation 决定本次 pass 的结果；
+- `runPass_applied`：`applied` 先应用 effects 再继续；
+- `runPass_yielded` / `runPass_yieldedWith`：yield 停止，`yieldedWith` 先保存 effects；
+- `applyEffects_append`：effects 按列表顺序应用。
+
+### Permission 模式
+
+- `lookup_never` / `lookup_always` / `lookup_ask` / `lookup_none`：用户 permission
+  的 Never > Always > Ask 优先级；
+- `inspect_auto`：Auto 模式全部 allow；
+- `inspect_approve_unknown`：Approve 模式对未知工具要求确认；
+- `inspect_smart_readonly`：SmartApprove 对只读注解工具 allow；
+- `inspect_smart_manage_extensions`：扩展管理工具强制确认；
+- `inspect_never_denies`：非 Auto 模式下显式 NeverAllow 总是 deny；
+- `inspect_smart_unknown`：SmartApprove 的未知工具交给只读检测，检测为否则确认。
+
+### Approval 与持久化
+
+- `approval_allow_executable` / `approval_deny_not_executable` /
+  `approval_ask_not_executable`：只有 allow 才把请求标记为可执行；
+- `approval_ask_waits`：ask 进入等待集合；
+- `deny_answer_error` / `allow_answer_seen`：确认回答的放行/拒绝分支；
+- `confirm_always_allow` / `confirm_always_deny`：AlwaysAllow/AlwaysDeny 写回 store；
+- `confirm_once_unchanged`：AllowOnce/DenyOnce/Cancel 不持久化。
+
+### Extension 与子 agent
+
+- `extension_no_allowlist_all_tools`：未设置 allowlist 时允许 extension 的全部 tools；
+- `extension_not_in_allowlist_denied` / `extension_not_in_tools_denied`：越界工具被拒绝；
+- `extension_not_allowed_no_call`：不允许的调用不会执行；
+- `subagent_cannot_delegate`：subagent 不能再派生 subagent；
+- `foreign_subagent_rejected` / `own_subagent_accepted`：父 session 只启动
+  `parent_session_id` 匹配的 subagent。
+
+### GateAlgebra
+
+```lean
+def actionToCheck : Goose.Action → Harness.Check
+def runTool (a) (broker) (input) := Harness.gateRun (actionToCheck a) broker input
+def gateAlgebra : Harness.GateAlgebra Goose.Action (BrokerDecision String) String
+```
+
+框架定理：
+
+- `GooseFramework.inspect_deny_no_exec`：inspector deny ⇒ 不执行；
+- `GooseFramework.inspect_ask_no_broker_no_exec`：ask + 无 broker ⇒ fail closed；
+- `GooseFramework.user_never_no_exec`：非 Auto 的显式 NeverAllow ⇒ 不执行；
+- `GooseFramework.gateAlgebra` 的五个字段。
+
+### 边界
+
+不形式化 Rust async runtime、MCP 传输、session 文件格式、LLM 只读检测的模型质量、
+真实 sandbox/syscall、ACP/UI 协议。
+
+---
+
+## 7. 框架组件 ↔ 实例总表
+
+| 框架组件 | FreeHand | Pi | DSH | Codex | ZCode | goose |
+|---|---|---|---|---|---|---|
+| `Lens` | ✅ `contextLens` | ✅ `branchLens` | — | — | — | — |
+| `Machine` | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 | 回路抽象 |
+| `MonotoneStep` | ✅ `monotone` | — | — | — | — | — |
+| `LogAlgebra` | — | — | ✅ `logAlgebra` | — | — | — |
+| `RegistryAlgebra` | — | — | ✅ `registryAlgebra` | — | — | — |
+| `GateAlgebra` | — | — | — | ✅ `gateAlgebra` | ✅ `gateAlgebra` | ✅ `gateAlgebra` |
+| `PlanAlgebra` | — | — | — | — | ✅ `planAlgebra` | — |
 
 「回路抽象」表示该 harness 的 loop 可以用 `Machine` 描述，但适配层没有为它单独建一个
 record；它的领域 loop 证明仍在 `ThirdPartyAnalysis/`。
 
 ---
 
-## 7. 复现
+## 8. 复现
 
 ```bash
 lake build

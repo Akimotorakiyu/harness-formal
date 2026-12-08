@@ -2,18 +2,19 @@
 
 ## 0. 这份文档回答什么
 
-调研的五个 harness 各自强调不同的东西：
+调研的六个 harness 各自强调不同的东西：
 
 - FreeHand：把决定交给模型，上下文由模型自己编辑。
 - Pi：极简、可扩展的 harness，会话是树，上下文是活动分支投影。
 - DeepSeek Harness：everything is a plugin，事件日志是唯一事实来源。
 - Codex：模型提出动作，harness 用 execpolicy + sandbox + approval 裁决。
 - ZCode：per-invocation 的 Bash 权限、异步 permission broker、plan mode。
+- goose：oi-kit 状态机 + MCP extensions + auto/approve/smart_approve permission 模式。
 - Orca / Multica / Paperclip / T3 Code / DeerFlow / LoopForge：agent 编排系统——Run/Task/Dispatch、
   issue/squad、org chart/lease、thread/subagent、LOOP DAG。
 
-它们不是十一个互不相干的实现。前五个是**单 agent 执行框架**，后六个是**多 agent/任务编排系统**；
-把它们放在一起，可以看到同一个反馈回路与同一组调度判定在十一个系统里的参数选择。
+它们不是十二个互不相干的实现。前六个是**单 agent 执行框架**，后六个是**多 agent/任务编排系统**；
+把它们放在一起，可以看到同一个反馈回路与同一组调度判定在十二个系统里的参数选择。
 本文给出共同框架，以及每个组件在 Lean 中证明的定律；编排层的细节另见
 [OVERVIEW.md](../ThirdPartyAnalysis/Orchestration/OVERVIEW.md)，统一视角下的横向评价见
 [unified-evaluation.md](unified-evaluation.md)。
@@ -490,17 +491,17 @@ LoopForge 的 run-level 实例在
 
 ### 5.1 执行框架
 
-把五个执行框架放在同一张表里：
+把六个执行框架放在同一张表里：
 
-| 轴 | FreeHand | Pi | DSH | Codex | ZCode |
-|---|---|---|---|---|---|
-| 事实来源 | 可变 transcript | append-only session tree | append-only event log | rollout + config | session + project rules |
-| 模型可见上下文 | transcript 本身 | 活动分支投影 | 日志投影 | 请求装配 | 请求装配 |
-| 谁拥有 `put` | 模型（经文件） | harness | harness（只能经 event） | harness | harness |
-| 动作空间 | 一个 bash | 工具注册表 | 工具/事件管线 | 命令/补丁 | 命令/补丁 |
-| 执行门控 | 无 | 无/扩展 | 工具管线 | execpolicy + sandbox + approval | AST + per-invocation + broker |
-| 终止 | 无工具/预算 | 无工具/队列空 | 无欠账 | 请求完成 | 请求完成 |
-| 框架接入 | Lens + Monotone | Lens | Log + Registry | Gate | Gate + Plan |
+| 轴 | FreeHand | Pi | DSH | Codex | ZCode | goose |
+|---|---|---|---|---|---|---|
+| 事实来源 | 可变 transcript | append-only session tree | append-only event log | rollout + config | session + project rules | session + conversation |
+| 模型可见上下文 | transcript 本身 | 活动分支投影 | 日志投影 | 请求装配 | 请求装配 | conversation 投影 |
+| 谁拥有 `put` | 模型（经文件） | harness | harness（只能经 event） | harness | harness | harness（effects） |
+| 动作空间 | 一个 bash | 工具注册表 | 工具/事件管线 | 命令/补丁 | 命令/补丁 | MCP tools |
+| 执行门控 | 无 | 无/扩展 | 工具管线 | execpolicy + sandbox + approval | AST + per-invocation + broker | permission inspector + approval |
+| 终止 | 无工具/预算 | 无工具/队列空 | 无欠账 | 请求完成 | 请求完成 | pass yield / 无 operation 适用 |
+| 框架接入 | Lens + Monotone | Lens | Log + Registry | Gate | Gate + Plan | Gate |
 
 三种「上下文所有权」的对照：
 
@@ -508,7 +509,7 @@ LoopForge 的 run-level 实例在
 - **Pi**：`adopt = id`（历史不可变），复杂度在 `get`（树投影 + 压缩）。
 - **DSH**：`adopt = id`，`get = derive log`，复杂度在 `δ`（可逆插件树）。
 
-Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
+Codex、ZCode 与 goose 则把复杂度放在 `δ` 之前的 **guard**：
 
 ```
 δ(s, a) = if guard(s, a) = allow then execute(s, a) else reject(s, a)
@@ -517,6 +518,8 @@ Codex 和 ZCode 则把复杂度放在 `δ` 之前的 **guard**：
 - Codex：`guard = execpolicy × sandbox × approval`，决策单位是整条命令，deny-wins。
 - ZCode：`guard` 先按 AST 提取 required invocation，再 per-invocation 求值；
   `allow` 要求全部覆盖，`deny`/`ask` 任一命中；`ask` 进入 broker，可 `modify` 输入。
+- goose：`guard` 先按 permission 模式查用户表（Never > Always > Ask），
+  SmartApprove 再允许只读注解，扩展管理强制确认；确认前 approval operation yield。
 
 ### 5.2 编排系统
 

@@ -148,7 +148,7 @@ event journal 就是 firing sequence 的线性化记录。
 
 ## 4. 与单 agent 框架的关系
 
-前面五个 harness 是**层内**的：
+前面六个 harness 是**层内**的（含 goose 的 oi-kit 状态机与 permission inspector）：
 
 $$
 s_{n+1} = \delta(s_n,\ \pi(\mathrm{get}(\mathrm{adopt}(s_n))))

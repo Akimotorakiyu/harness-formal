@@ -1,6 +1,6 @@
 # Harness Formal
 
-五种 coding-agent harness 与六个编排系统的共同框架，以及它们在 Lean 4 中的实例证明。
+六种 coding-agent harness 与六个编排系统的共同框架，以及它们在 Lean 4 中的实例证明。
 
 调研对象：
 
@@ -9,6 +9,7 @@
 - [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
 - [openai/codex](https://github.com/openai/codex)
 - [zai-org/ZCode](https://github.com/zai-org/ZCode)
+- [aaif-goose/goose](https://github.com/aaif-goose/goose)
 - 编排：[Orca](ThirdPartyAnalysis/Orchestration/Orca.lean)、
   [Multica](ThirdPartyAnalysis/Orchestration/Multica.lean)、
   [Paperclip](ThirdPartyAnalysis/Orchestration/Paperclip.lean)、
@@ -18,7 +19,7 @@
 
 本仓库做四件事：
 
-1. 把五份独立的 Lean 证明迁移到统一工程。
+1. 把六份独立的 Lean 证明迁移到统一工程。
 2. 在 `Harness/Framework.lean` 中证明共同框架的定律；每个 harness 通过 `Harness/Adapters/` 接入框架。
 3. 在 `Harness/Orchestration.lean` 中证明通用编排组件，并在
    `ThirdPartyAnalysis/Orchestration/` 给出六个编排系统的独立领域证明。
@@ -71,12 +72,14 @@ Harness/
     Dsh.lean
     Codex.lean
     ZCode.lean
+    Goose.lean
 ThirdPartyAnalysis/       # 第三方分析：独立领域证明
   FreeHand.lean
   Pi.lean
   Dsh.lean
   Codex.lean
   ZCode.lean
+  Goose.lean
   Orchestration/          # 六个编排系统的证明
     Orca.lean
     Multica.lean
@@ -188,6 +191,7 @@ Orchestrator = schedule ∘ admit ∘ own ∘ commit
 | DSH | `LogAlgebra`、`RegistryAlgebra` | `DshFramework.witness_via_framework`、`lifo_via_framework` |
 | Codex | `GateAlgebra` | `CodexFramework.gateAlgebra`、`deny_wins_maps` |
 | ZCode | `GateAlgebra`、`PlanAlgebra` | `ZCodeFramework.gateAlgebra`、`plan_subset_instance` |
+| goose | `GateAlgebra` | `GooseFramework.gateAlgebra`、`user_never_no_exec` |
 
 每个 harness 的领域定律仍保留在 `ThirdPartyAnalysis/`；`Adapters` 只做类型映射和契约实例化，不重写领域证明。
 
